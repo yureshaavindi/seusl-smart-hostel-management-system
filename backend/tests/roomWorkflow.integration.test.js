@@ -25,9 +25,9 @@ import { configuredAcademicYear, syncAnnualFeeObligation } from '../src/services
 
 test('approval atomically allocates rooms and keeps access scoped', { skip: !process.env.MONGODB_TEST_URI }, async () => {
   process.env.JWT_SECRET ||= crypto.randomBytes(48).toString('hex');
-  const testDatabaseName = new URL(process.env.MONGODB_TEST_URI).pathname.replace(/^\//, '').split('?')[0];
-  assert.match(testDatabaseName, /test/i, 'MONGODB_TEST_URI must name an isolated test database');
-  await mongoose.connect(process.env.MONGODB_TEST_URI, { serverSelectionTimeoutMS: 8000 });
+  const testDatabaseName = `room_workflow_test_${crypto.randomBytes(8).toString('hex')}`;
+  await mongoose.connect(process.env.MONGODB_TEST_URI, { dbName: testDatabaseName, serverSelectionTimeoutMS: 8000 });
+  assert.equal(mongoose.connection.name, testDatabaseName);
   const suffix = crypto.randomBytes(5).toString('hex').toUpperCase();
   const academicYear = configuredAcademicYear();
   const serial = String(Date.now() % 1000).padStart(3, '0');
@@ -64,6 +64,7 @@ test('approval atomically allocates rooms and keeps access scoped', { skip: !pro
     return user;
   }
   try {
+    await ensureRoomInventory(); // Explicit fixture setup, never a GET side effect.
     const contactOptions = await request('/public/wardens/contact-options');
     assert.equal(contactOptions.status, 200);
     assert.ok(contactOptions.data.options.some(option => option.hostelType === 'female' && option.villa === 'Villa 1'));
@@ -1137,6 +1138,7 @@ test('approval atomically allocates rooms and keeps access scoped', { skip: !pro
     if (testVilla && savedMaleVilla) await HostelVilla.replaceOne({ hostelType: 'male', name: testVilla }, savedMaleVilla, { upsert: true });
     else if (testVilla) await HostelVilla.deleteOne({ hostelType: 'male', name: testVilla });
     if (server) await new Promise(resolve => server.close(resolve));
+    if (mongoose.connection.name === testDatabaseName && /^room_workflow_test_[a-f0-9]{16}$/.test(testDatabaseName)) await mongoose.connection.db.dropDatabase();
     await mongoose.disconnect();
   }
 });

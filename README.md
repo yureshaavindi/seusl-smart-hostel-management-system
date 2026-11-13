@@ -184,3 +184,20 @@ Before deploying this index change to an existing database, manually inspect the
 The dedicated token regression test runs with `node --test backend/tests/passwordResetToken.integration.test.js`. It accepts only `MONGODB_TEST_URI`, overrides the database name with a random test-only name, creates real indexes, and cleans up only that generated database. It never loads `.env` or falls back to `MONGODB_URI`. Use a dedicated transaction-capable test deployment with permission to create test databases. Without that test URI, database assertions are skipped and remain unverified.
 
 To test student and warden recovery, submit a request with matching new-password fields, then sign in as an administrator and review it. Verify the generic response is the same for an unknown registration number, only the hash is stored and never returned, a duplicate pending request does not replace the first request, and the admin queue requires a verification note. Approve one request and reject another; verify the approved new password works, the old one fails, the previous session is invalidated, and a rejected password never becomes active. Also verify a second review is refused. Admin recovery still requires its separately provisioned key. Run the MongoDB integration tests with an isolated, transaction-capable `MONGODB_TEST_URI`; without it, the persistence workflow test is skipped. Existing user and allocation records are preserved.
+
+
+### Read-only room availability and explicit empty-database setup
+
+Room, contact, message, user-list, and dashboard GET requests no longer seed inventory, assign wardens, or repair occupancy. Startup still starts the API normally; an unprovisioned hostel returns HTTP 503 with `INVENTORY_NOT_PROVISIONED` from public room availability. Existing populated databases do not need reseeding or migration.
+
+Availability counts and bed labels are derived together from active allocations. Admin room responses retain their existing fields and add `storedOccupiedBeds`, `activeAllocationCount`, `occupancyIssues`, and `availabilityUncertain`. Ambiguous room references, missing/invalid allocation status, untyped allocations, invalid/duplicate beds, duplicate active students, and counters suggesting unidentified occupants prevent booking the affected rooms. An unresolved allocation can conservatively block its entire plausible hostel/villa scope. These diagnostics never rewrite counters or allocations. In an uncertain room, the response counts uncertain slots as unavailable (`occupiedBeds = capacity - availableBeds`) so existing frontend totals cannot advertise them as free; `activeAllocationCount` preserves the observed allocation count for Admin review. Public and warden responses preserve their existing shapes. Availability is advisory; approval and reconciliation recheck it inside the existing transactions and retain unique active-bed/student indexes. Allocation changes increment the stored counter; they do not repair historical drift. Student removal refuses an unsafe decrement with HTTP 409 and rolls back.
+
+For an explicitly authorized **new, empty, offline database only**, set `INVENTORY_PROVISION_URI` securely in the shell and run:
+
+```sh
+npm --prefix backend run provision:inventory -- --database=YOUR_NEW_EMPTY_DATABASE --confirm-empty-database
+```
+
+The command does not read `.env`, does not default to `MONGODB_URI`, and refuses databases containing existing application records. It creates the inventory collections/indexes and missing canonical records only. It never creates accounts, assigns existing wardens, or repairs allocations. Keep all application writers stopped until setup completes. A failed or partially completed setup requires operator inspection; do not use this command to repair or migrate an existing deployment. No public setup endpoint exists. Do not run the legacy hostel migration to resolve occupancy discrepancies.
+
+Regression tests use no database unless `MONGODB_TEST_URI` is supplied. New inventory integration tests override its database with a randomized test name; real transaction/concurrency behavior remains unverified when those tests are skipped.

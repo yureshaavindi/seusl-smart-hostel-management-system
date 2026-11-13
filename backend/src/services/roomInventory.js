@@ -3,7 +3,7 @@ import HostelVilla from '../models/HostelVilla.js';
 import HostelRoom from '../models/HostelRoom.js';
 import Allocation from '../models/Allocation.js';
 import WardenRoom from '../models/WardenRoom.js';
-import User from '../models/User.js';
+import { readRoomAvailability } from './roomAvailability.js';
 
 let inventoryPromise;
 const villaNames = ['Villa 1', 'Villa 2', 'Villa 3', 'Villa 4', 'Villa 5'];
@@ -41,19 +41,18 @@ export async function ensureRoomInventory() {
       await Promise.all([Hostel.init(), HostelVilla.init(), HostelRoom.init(), WardenRoom.init(), Allocation.init()]);
       await Hostel.bulkWrite(hostelTypes.map(hostelType => ({ updateOne: {
         filter: { hostelType }, update: { $setOnInsert: { hostelType, name: hostelType === 'male' ? 'Male Hostel' : 'Female Hostel' } }, upsert: true
-      } })), { ordered: false });
+      } })), { ordered: false, timestamps: false });
       await HostelVilla.bulkWrite(hostelTypes.flatMap(hostelType => villaNames.map(name => ({ updateOne: {
         filter: { hostelType, name }, update: { $setOnInsert: {
           hostelType, name, genderCategory: hostelType === 'male' ? 'boys' : 'girls',
           wardenRegistrationCode: hostelType === 'male' ? 'M' : 'F'
         } }, upsert: true
-      } }))), { ordered: false });
+      } }))), { ordered: false, timestamps: false });
       await HostelRoom.bulkWrite(rooms.map(room => ({ updateOne: {
         filter: { hostelType: room.hostelType, villa: room.villa, building: room.building, floor: room.floor, roomNumber: room.roomNumber },
         update: { $setOnInsert: room }, upsert: true
-      } })), { ordered: false });
+      } })), { ordered: false, timestamps: false });
       await ensureWardenRooms();
-      await reconcileTypedRoomOccupancy();
       return rooms.length;
     })().catch(error => { inventoryPromise = undefined; throw error; });
   }
@@ -67,64 +66,21 @@ export async function ensureWardenRooms() {
   await WardenRoom.bulkWrite(sections.map(room => ({
     updateOne: {
       filter: { hostelType: room.hostelType, villa: room.villa },
-      update: { $set: { roomNumber: room.roomNumber, active: true }, $setOnInsert: { hostelType: room.hostelType, villa: room.villa } },
+      update: { $setOnInsert: { ...room, active: true } },
       upsert: true
     }
-  })), { ordered: false });
-
-  const assignedWardens = await User.find({
-    role: 'warden',
-    status: 'Approved',
-    isActive: true,
-    isRemoved: { $ne: true },
-    hostelType: { $in: hostelTypes },
-    assignedVilla: { $in: villaNames }
-  }).select('_id hostelType assignedVilla').lean();
-  const wardenBySection = new Map(assignedWardens.map(warden => [
-    `${warden.hostelType}:${warden.assignedVilla}`,
-    warden._id
-  ]));
-  const existingRooms = await WardenRoom.find({ active: true }).select('hostelType villa warden').lean();
-  const existingBySection = new Map(existingRooms.map(room => [`${room.hostelType}:${room.villa}`, room]));
-  const staleAssignments = sections.flatMap(room => {
-    const key = `${room.hostelType}:${room.villa}`;
-    const existing = existingBySection.get(key);
-    const expectedWarden = wardenBySection.get(key);
-    return existing?.warden && String(existing.warden) !== String(expectedWarden || '') ? [{
-      updateOne: {
-        filter: { _id: existing._id },
-        update: { $unset: { warden: '' } }
-      }
-    }] : [];
-  });
-  if (staleAssignments.length) await WardenRoom.bulkWrite(staleAssignments, { ordered: false });
-  const assignments = sections.flatMap(room => {
-    const key = `${room.hostelType}:${room.villa}`;
-    const warden = wardenBySection.get(key);
-    const existing = existingBySection.get(key);
-    return warden && String(existing?.warden || '') !== String(warden) ? [{
-      updateOne: {
-        filter: { hostelType: room.hostelType, villa: room.villa },
-        update: { $set: { warden } }
-      }
-    }] : [];
-  });
-  if (assignments.length) await WardenRoom.bulkWrite(assignments, { ordered: false });
+  })), { ordered: false, timestamps: false });
   return sections.length;
 }
 
+// Compatibility export for the explicit legacy script: report only, never repair.
 export async function reconcileTypedRoomOccupancy() {
-  const occupancy = await Allocation.aggregate([
-    { $match: { status: 'Active', hostelType: { $in: hostelTypes } } },
-    { $group: { _id: { hostelType: '$hostelType', roomId: '$roomId' }, count: { $sum: 1 } } }
-  ]);
-  const occupiedByRoom = new Map(occupancy.map(row => [`${row._id.hostelType}:${row._id.roomId}`, row.count]));
-  const typedRooms = await HostelRoom.find({ hostelType: { $in: hostelTypes } }).select('roomId hostelType').lean();
-  if (typedRooms.length) await HostelRoom.bulkWrite(typedRooms.map(room => ({ updateOne: {
-    filter: { roomId: room.roomId, hostelType: room.hostelType },
-    update: { $set: { occupiedBeds: occupiedByRoom.get(`${room.hostelType}:${room.roomId}`) || 0 } }
-  } })), { ordered: false });
-  return typedRooms.length;
+  const rooms = await readRoomAvailability();
+  return rooms.filter(room => room.occupancyIssues.length || room.availabilityUncertain).map(room => ({
+    roomId: room.roomId, hostelType: room.hostelType,
+    storedOccupiedBeds: room.storedOccupiedBeds, activeAllocationCount: room.activeAllocationCount,
+    availabilityUncertain: room.availabilityUncertain, occupancyIssues: room.occupancyIssues
+  }));
 }
 
 export function resetRoomInventoryInitializationForTests() { inventoryPromise = undefined; }

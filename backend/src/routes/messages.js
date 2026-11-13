@@ -14,7 +14,6 @@ import PasswordResetRequest from '../models/PasswordResetRequest.js';
 import User from '../models/User.js';
 import WardenMessage from '../models/WardenMessage.js';
 import WardenRoom from '../models/WardenRoom.js';
-import { ensureRoomInventory } from '../services/roomInventory.js';
 import { visibleAnnouncementQuery } from '../services/announcementVisibility.js';
 
 const router = Router();
@@ -90,7 +89,6 @@ router.post('/student/messages', requireAuth, requireRole('student'), messageWri
 
 router.get('/student/messages', requireAuth, requireRole('student'), async (req, res, next) => {
   try {
-    await ensureRoomInventory();
     const [conversations, allocation] = await Promise.all([
       WardenMessage.find({ student: req.user._id, studentDeletedAt: { $exists: false } })
       .populate('warden', 'fullName')

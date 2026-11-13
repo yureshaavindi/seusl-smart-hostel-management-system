@@ -11,9 +11,9 @@ import PasswordResetRequest from '../models/PasswordResetRequest.js';
 import PasswordResetToken from '../models/PasswordResetToken.js';
 import ContactMessage from '../models/ContactMessage.js';
 import WardenRoom from '../models/WardenRoom.js';
-import { ensureRoomInventory } from '../services/roomInventory.js';
 import { cancelAnnualFeeObligation, initializeAnnualFeeModels, syncAnnualFeeObligation } from '../services/annualFees.js';
 import { hostelTypeForGender, isHostelPolicyCompatible } from '../services/hostelSections.js';
+import { readRoomAvailability, allocationConflict } from '../services/roomAvailability.js';
 import { getDatabaseState } from '../config/database.js';
 
 const router = Router();
@@ -223,7 +223,6 @@ router.get('/registrations', async (req, res, next) => {
 
 router.get('/users', async (req, res, next) => {
   try {
-    await ensureRoomInventory();
     const role = String(req.query.role || 'student').toLowerCase();
     const status = String(req.query.status || 'all');
     const hostelType = req.query.hostelType ? String(req.query.hostelType) : undefined;
@@ -262,7 +261,6 @@ router.patch('/users/:id/warden-contact', async (req, res, next) => {
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
   let session;
   try {
-    await ensureRoomInventory();
     session = await User.startSession();
     let result;
     await session.withTransaction(async () => {
@@ -379,7 +377,10 @@ router.patch('/students/:id/remove', async (req, res, next) => {
     });
     if (result?.kind === 'not-removable') return res.status(409).json({ success: false, message: 'Student is already removed or does not exist.' });
     return res.json({ success: true, message: 'Student access was deactivated and the active bed, if any, was released.', removedStudent: { id: result.student.id, registrationNumber: result.student.registrationNumber }, releasedAllocation: Boolean(result.allocation) });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    if (allocationConflict(error) || ['ALLOCATION_CHANGED', 'OCCUPANCY_INVARIANT'].includes(error?.code)) return res.status(409).json({ success: false, code: error.code === 'OCCUPANCY_INVARIANT' ? 'OCCUPANCY_REVIEW_REQUIRED' : 'ALLOCATION_CHANGED', message: 'Allocation or occupancy requires review. No removal changes were committed.' });
+    return next(error);
+  }
   finally { await session?.endSession(); }
 });
 
@@ -406,7 +407,6 @@ router.patch('/students/:id/reconciliation-preference', async (req, res, next) =
   let session, result;
   try {
     session = await User.startSession();
-    await ensureRoomInventory();
     await AuditLog.init();
     await session.withTransaction(async () => {
       const student = await User.findOne({ _id: req.params.id, role: 'student', status: 'Approved', isActive: true, isRemoved: { $ne: true } }).session(session);
@@ -426,8 +426,8 @@ router.patch('/students/:id/reconciliation-preference', async (req, res, next) =
       if (!isHostelPolicyCompatible(villa, hostelType, student.gender)) { result = { kind: 'villa-conflict' }; return; }
       const room = await HostelRoom.findOne({ roomId: preferredRoom.toUpperCase(), hostelType, villa: preferredVilla }).session(session);
       if (!room) { result = { kind: 'room-not-found' }; return; }
-      const allocatedBeds = await Allocation.find({ hostelType, roomId: room.roomId, status: 'Active' }).select('bedNumber').session(session).lean();
-      if (allocatedBeds.length >= room.capacity || room.occupiedBeds >= room.capacity) { result = { kind: 'room-full' }; return; }
+      const [availability] = await readRoomAvailability({ roomId: room.roomId }, session);
+      if (!availability?.availableBeds) { result = { kind: 'room-full' }; return; }
       student.hostelType = hostelType;
       student.studentRegistration = { ...saved, hostelType, preferredVilla, preferredRoom: room.roomId };
       student.allocationReviewStatus = 'Pending';
@@ -451,7 +451,10 @@ router.patch('/students/:id/reconciliation-preference', async (req, res, next) =
     };
     if (errors[result?.kind]) return res.status(errors[result.kind][0]).json({ success: false, code: result.kind === 'room-full' ? 'ROOM_UNAVAILABLE' : 'RECONCILIATION_REVIEW_REQUIRED', message: errors[result.kind][1] });
     return res.json({ success: true, message: 'The administrator-confirmed preference was saved. No bed has been assigned yet; use Validate & allocate to complete reconciliation.' });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    if (allocationConflict(error)) return res.status(409).json({ success: false, code: 'ALLOCATION_CHANGED', message: 'Another request changed this allocation or room. Refresh and try again.' });
+    return next(error);
+  }
   finally { await session?.endSession(); }
 });
 
@@ -461,7 +464,6 @@ router.post('/students/:id/reconcile-allocation', async (req, res, next) => {
   let session, result;
   try {
     session = await User.startSession();
-    await ensureRoomInventory();
     await AuditLog.init();
     await initializeAnnualFeeModels();
     await session.withTransaction(async () => {
@@ -482,11 +484,12 @@ router.post('/students/:id/reconcile-allocation', async (req, res, next) => {
       if (!room || room.villa !== preference.preferredVilla) { await reviewRequired('invalid-preference', 'The saved preferred room is not part of the student’s saved hostel and villa.'); return; }
       const villa = await HostelVilla.findOne({ hostelType: student.hostelType, name: room.villa }).session(session);
       if (!isHostelPolicyCompatible(villa, student.hostelType, student.gender)) { await reviewRequired('invalid-preference', 'The preferred villa is not configured for the student’s gender and hostel section.'); return; }
-      const occupied = await Allocation.find({ hostelType: student.hostelType, roomId: room.roomId, status: 'Active' }).select('bedNumber').session(session).lean();
-      const occupiedBeds = new Set(occupied.map(item => item.bedNumber));
-      const bedNumber = Array.from({ length: room.capacity }, (_, i) => `B${i + 1}`).find(bed => !occupiedBeds.has(bed));
-      if (!bedNumber) { await reviewRequired('room-full', 'The preferred room is full. Update the student’s preference before reconciliation.'); return; }
-      const occupancy = await HostelRoom.updateOne({ _id: room._id, occupiedBeds: room.occupiedBeds }, { $set: { occupiedBeds: occupied.length + 1 } }, { session });
+      const [availability] = await readRoomAvailability({ roomId: room.roomId }, session);
+      const bedNumber = availability?.availableBedNumbers[0];
+      if (!bedNumber) { await reviewRequired('room-full', 'The preferred room is full or its allocation data needs review.'); return; }
+      // Keep the counter update in the allocation transaction, without repairing
+      // historical drift by overwriting it with a separately calculated count.
+      const occupancy = await HostelRoom.updateOne({ _id: room._id, occupiedBeds: room.occupiedBeds, $expr: { $lt: ['$occupiedBeds', '$capacity'] } }, { $inc: { occupiedBeds: 1 } }, { session });
       if (occupancy.matchedCount !== 1) { await reviewRequired('room-raced', 'Room occupancy changed during reconciliation. Refresh and try again.'); return; }
       const [allocation] = await Allocation.create([{ hostelType: student.hostelType, student: student._id, room: room._id, roomId: room.roomId, villa: room.villa, building: room.building, floor: room.floor, roomNumber: room.roomNumber, bedNumber, allocatedBy: req.user._id }], { session });
       await syncAnnualFeeObligation({ student, allocation, room, session });
@@ -500,7 +503,10 @@ router.post('/students/:id/reconcile-allocation', async (req, res, next) => {
     if (result?.kind === 'already-allocated') return res.status(409).json({ success: false, message: 'Student already has an active allocation.' });
     if (result?.kind === 'invalid-preference' || result?.kind === 'room-full' || result?.kind === 'room-raced') return res.status(409).json({ success: false, code: result.kind === 'room-full' ? 'ROOM_UNAVAILABLE' : 'ALLOCATION_REVIEW_REQUIRED', message: result.reason });
     return res.json({ success: true, message: `Allocation reconciled to ${result.allocation.villa}, ${result.allocation.roomId}, bed ${result.allocation.bedNumber}.`, allocation: { hostelType: result.allocation.hostelType, villa: result.allocation.villa, roomId: result.allocation.roomId, bedNumber: result.allocation.bedNumber, allocatedAt: result.allocation.allocatedAt } });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    if (allocationConflict(error)) return res.status(409).json({ success: false, code: 'ALLOCATION_CHANGED', message: 'Another request changed this allocation or room. Refresh and try again.' });
+    return next(error);
+  }
   finally { await session?.endSession(); }
 });
 
@@ -520,7 +526,6 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
   let outcome;
   try {
     session = await User.startSession();
-    await ensureRoomInventory();
     await AuditLog.init();
     await initializeAnnualFeeModels();
     await session.withTransaction(async () => {
@@ -569,10 +574,9 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
           if (!isHostelPolicyCompatible(hostel, registration.hostelType, registration.gender)) {
             reviewReason = 'Room unavailable — review required. The requested hostel villa is not configured for this hostel section.';
           } else {
-            const activeBeds = await Allocation.find({ hostelType: registration.hostelType, roomId: room.roomId, status: 'Active' }).select('bedNumber').session(session).lean();
-            const occupied = new Set(activeBeds.map(item => item.bedNumber));
-            const bedNumber = Array.from({ length: room.capacity }, (_, index) => `B${index + 1}`).find(bed => !occupied.has(bed));
-            if (!bedNumber || room.occupiedBeds >= room.capacity) {
+            const [availability] = await readRoomAvailability({ roomId: room.roomId }, session);
+            const bedNumber = availability?.availableBedNumbers[0];
+            if (!bedNumber) {
               reviewReason = 'Room unavailable — review required. The preferred room has no vacant beds.';
             } else {
               const updatedRoom = await HostelRoom.updateOne(
@@ -649,7 +653,7 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
     if (error?.code === 11000 && await User.exists({ _id: req.params.id, role: 'warden' })) {
       return res.status(409).json({ success: false, message: 'A warden room or villa assignment is already reserved. Review the current approved assignments.' });
     }
-    if (error?.code === 11000 || error?.code === 112) {
+    if (allocationConflict(error)) {
       await User.updateOne({ _id: req.params.id, role: 'student', status: 'Pending Approval' }, { $set: {
         allocationReviewStatus: 'Review Required',
         allocationReviewReason: 'Room unavailable — review required. Another approval occupied the final bed.'
@@ -662,7 +666,6 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
 
 router.get('/hostels', async (_req, res, next) => {
   try {
-    await ensureRoomInventory();
     const hostels = await HostelVilla.find().sort({ name: 1 }).lean();
     return res.json({ success: true, hostels });
   } catch (error) { return next(error); }

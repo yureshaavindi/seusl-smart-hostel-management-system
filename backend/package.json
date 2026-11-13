@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "provision:inventory": "node scripts/provision-room-inventory.js",
     "provision:admin": "node scripts/provision-admin.js",
     "migrate:hostel-sections": "node scripts/migrate-hostel-sections.js",
     "backfill:annual-fees": "node scripts/backfill-annual-fees.js",

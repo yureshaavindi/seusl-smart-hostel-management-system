@@ -14,9 +14,9 @@ import PasswordResetToken from '../models/PasswordResetToken.js';
 import PasswordResetRequest from '../models/PasswordResetRequest.js';
 import PortalNotification from '../models/PortalNotification.js';
 import AuditLog from '../models/AuditLog.js';
-import { ensureRoomInventory } from '../services/roomInventory.js';
 import { hostelTypeForGender, isHostelPolicyCompatible } from '../services/hostelSections.js';
 import { requireAuth } from '../middleware/auth.js';
+import { readRoomAvailability } from '../services/roomAvailability.js';
 import { createLoginRateLimiter } from '../middleware/loginRateLimit.js';
 
 const router = Router();
@@ -223,7 +223,6 @@ router.post('/register/student', registerLimiter, async (req, res, next) => {
   }
   const requestedRoom = data.preferredRoom.toUpperCase();
   try {
-    await ensureRoomInventory();
     const hostel = await HostelVilla.findOne({ hostelType, name: data.preferredVilla });
     if (!hostel || hostel.genderCategory === 'unconfigured') {
       return res.status(409).json({ success: false, message: 'This villa’s gender eligibility must be configured before student room requests can be submitted.' });
@@ -233,7 +232,8 @@ router.post('/register/student', registerLimiter, async (req, res, next) => {
     }
     const room = await HostelRoom.findOne({ roomId: requestedRoom, hostelType });
     if (!room || room.villa !== data.preferredVilla) return res.status(400).json({ success: false, message: 'The selected room is not part of this villa.' });
-    if (room.occupiedBeds >= room.capacity) return res.status(409).json({ success: false, code: 'ROOM_UNAVAILABLE', message: 'This room has no vacant beds. Choose another available room.' });
+    const [availability] = await readRoomAvailability({ roomId: room.roomId });
+    if (!availability?.availableBeds) return res.status(409).json({ success: false, code: 'ROOM_UNAVAILABLE', message: 'This room has no vacant beds. Choose another available room.' });
     const result = await createPendingUser({
       data,
       role: 'student',
@@ -298,13 +298,13 @@ router.post('/registration/preference', preferenceLimiter, async (req, res, next
       return res.status(409).json({ success: false, code: 'HOSTEL_SECTION_MISMATCH', message: 'Selected hostel section does not match the saved student registration.' });
     }
 
-    await ensureRoomInventory();
     const villa = await HostelVilla.findOne({ hostelType, name: preferredVilla }).lean();
     if (!isHostelPolicyCompatible(villa, hostelType, user.gender)) {
       return res.status(409).json({ success: false, code: 'HOSTEL_POLICY_MISMATCH', message: 'The selected villa is not configured for this student’s hostel section.' });
     }
-    const room = await HostelRoom.findOne({ roomId: parsed.data.preferredRoom.toUpperCase(), hostelType, villa: preferredVilla, $expr: { $gt: ['$capacity', '$occupiedBeds'] } }).select('roomId').lean();
-    if (!room) return res.status(409).json({ success: false, code: 'ROOM_UNAVAILABLE', message: 'That room is full or unavailable. Select another room with a vacant bed.' });
+    const room = await HostelRoom.findOne({ roomId: parsed.data.preferredRoom.toUpperCase(), hostelType, villa: preferredVilla }).select('roomId').lean();
+    const [availability] = room ? await readRoomAvailability({ roomId: room.roomId }) : [];
+    if (!availability?.availableBeds) return res.status(409).json({ success: false, code: 'ROOM_UNAVAILABLE', message: 'That room is full or unavailable. Select another room with a vacant bed.' });
 
     const updated = await User.updateOne({ _id: user._id, role: 'student', status: 'Pending Approval', hostelType }, {
       $set: {

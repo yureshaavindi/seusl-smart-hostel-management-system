@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { ensureRoomInventory } from '../services/roomInventory.js';
 import HostelRoom from '../models/HostelRoom.js';
+import { readRoomAvailability } from '../services/roomAvailability.js';
 import Allocation from '../models/Allocation.js';
 import User from '../models/User.js';
 import HostelVilla from '../models/HostelVilla.js';
@@ -25,7 +25,6 @@ const publicWardenContactLimiter = rateLimit({
 
 router.get('/public/wardens/contact-options', publicWardenContactLimiter, async (_req, res, next) => {
   try {
-    await ensureRoomInventory();
     const villas = await HostelVilla.find({ hostelType: { $in: validTypes } })
       .select('hostelType name').sort({ hostelType: 1, name: 1 }).lean();
     return res.json({
@@ -42,7 +41,6 @@ router.get('/public/wardens/contact', publicWardenContactLimiter, async (req, re
   if (!/^[1-5]$/.test(villaNumber)) return res.status(400).json({ success: false, message: 'villa must be a number from 1 to 5.' });
   const villa = `Villa ${villaNumber}`;
   try {
-    await ensureRoomInventory();
     const assignedVilla = await HostelVilla.exists({ hostelType, name: villa });
     if (!assignedVilla) {
       return res.status(200).json({
@@ -89,35 +87,32 @@ router.get('/public/wardens/contact', publicWardenContactLimiter, async (req, re
 
 router.get('/public/rooms', async (req, res, next) => {
   try {
-    await ensureRoomInventory();
     const hostelType = req.query.hostelType ? selectedType(String(req.query.hostelType)) : null;
     if (req.query.hostelType && !hostelType) return res.status(400).json({ success: false, message: 'hostelType must be male or female.' });
-    const filter = { hostelType: hostelType ? { $eq: hostelType } : { $in: validTypes }, $expr: { $gt: ['$capacity', '$occupiedBeds'] } };
-    const rooms = await HostelRoom.find(filter).select('roomId hostelType villa building floor roomNumber roomType capacity annualRoomFee occupiedBeds').sort({ hostelType: 1, villa: 1, building: 1, floor: 1, roomNumber: 1 }).lean();
-    return res.json({ success: true, rooms: rooms.map(({ _id, __v, ...room }) => ({ ...room, availableBeds: room.capacity - room.occupiedBeds })) });
+    const inventory = await readRoomAvailability(hostelType ? { hostelType } : {});
+    if (!inventory.length) return res.status(503).json({ success: false, code: 'INVENTORY_NOT_PROVISIONED', message: 'Room inventory is not provisioned for this hostel. Contact the hostel administrator.' });
+    return res.json({ success: true, rooms: inventory.filter(room => room.availableBeds > 0).map(room => ({
+      roomId: room.roomId, hostelType: room.hostelType, villa: room.villa, building: room.building,
+      floor: room.floor, roomNumber: room.roomNumber, roomType: room.roomType, capacity: room.capacity,
+      annualRoomFee: room.annualRoomFee, occupiedBeds: room.occupiedBeds, availableBeds: room.availableBeds
+    })) });
   } catch (error) { return next(error); }
 });
 
 router.get('/admin/rooms', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
-    await ensureRoomInventory();
     const hostelType = req.query.hostelType ? selectedType(String(req.query.hostelType)) : null;
     if (req.query.hostelType && !hostelType) return res.status(400).json({ success: false, message: 'hostelType must be male or female.' });
-    const filter = { hostelType: hostelType ? { $eq: hostelType } : { $in: validTypes } };
-    const rooms = await HostelRoom.find(filter).sort({ hostelType: 1, villa: 1, building: 1, floor: 1, roomNumber: 1 }).lean();
-    const allocations = await Allocation.find({ hostelType: hostelType ? { $eq: hostelType } : { $in: validTypes }, status: 'Active' }).select('roomId bedNumber').lean();
-    const bedsByRoom = new Map();
-    for (const allocation of allocations) bedsByRoom.set(allocation.roomId, [...(bedsByRoom.get(allocation.roomId) || []), allocation.bedNumber]);
-    return res.json({ success: true, rooms: rooms.map(room => ({ ...room, availableBeds: room.capacity - room.occupiedBeds, availableBedNumbers: Array.from({ length: room.capacity }, (_, i) => `B${i + 1}`).filter(bed => !bedsByRoom.get(room.roomId)?.includes(bed)) })) });
+    const rooms = await readRoomAvailability(hostelType ? { hostelType } : {});
+    return res.json({ success: true, rooms });
   } catch (error) { return next(error); }
 });
 
 router.get('/warden/rooms', requireAuth, requireRole('warden'), async (req, res, next) => {
   try {
-    await ensureRoomInventory();
     if (!req.user.hostelType || !req.user.assignedVilla) return res.status(409).json({ success: false, message: 'This legacy warden account needs an explicit hostel and villa assignment.' });
-    const rooms = await HostelRoom.find({ hostelType: req.user.hostelType, villa: req.user.assignedVilla }).sort({ building: 1, floor: 1, roomNumber: 1 }).lean();
-    return res.json({ success: true, hostelType: req.user.hostelType, villa: req.user.assignedVilla, rooms: rooms.map(room => ({ roomId: room.roomId, hostelType: room.hostelType, villa: room.villa, building: room.building, floor: room.floor, roomNumber: room.roomNumber, roomType: room.roomType, capacity: room.capacity, annualRoomFee: room.annualRoomFee, occupiedBeds: room.occupiedBeds, availableBeds: room.capacity - room.occupiedBeds })) });
+    const rooms = await readRoomAvailability({ hostelType: req.user.hostelType, villa: req.user.assignedVilla });
+    return res.json({ success: true, hostelType: req.user.hostelType, villa: req.user.assignedVilla, rooms: rooms.map(room => ({ roomId: room.roomId, hostelType: room.hostelType, villa: room.villa, building: room.building, floor: room.floor, roomNumber: room.roomNumber, roomType: room.roomType, capacity: room.capacity, annualRoomFee: room.annualRoomFee, occupiedBeds: room.occupiedBeds, availableBeds: room.availableBeds })) });
   } catch (error) { return next(error); }
 });
 
@@ -135,26 +130,24 @@ router.get('/admin/students', requireAuth, requireRole('admin'), async (req, res
 
 router.get('/admin/dashboard/summary', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
-    await ensureRoomInventory();
     const hostelType = req.query.hostelType === 'all' || !req.query.hostelType ? null : selectedType(String(req.query.hostelType));
     if (req.query.hostelType && req.query.hostelType !== 'all' && !hostelType) return res.status(400).json({ success: false, message: 'hostelType must be all, male, or female.' });
-    const typeFilter = hostelType ? { hostelType } : { hostelType: { $in: validTypes } };
     const studentTypeFilter = hostelType ? { hostelType } : {};
     const [totalRegisteredStudents, totalApprovedStudents, totalRegisteredWardens, totalApprovedWardens, roomTotals, confirmedAllocations, recentAllocations, allocatedStudentIds] = await Promise.all([
       User.countDocuments({ role: 'student', isRemoved: { $ne: true }, ...studentTypeFilter }), User.countDocuments({ role: 'student', status: 'Approved', isActive: true, isRemoved: { $ne: true }, ...studentTypeFilter }),
       User.countDocuments({ role: 'warden', isRemoved: { $ne: true }, ...studentTypeFilter }), User.countDocuments({ role: 'warden', status: 'Approved', isActive: true, isRemoved: { $ne: true }, ...studentTypeFilter }),
-      HostelRoom.aggregate([{ $match: typeFilter }, { $group: { _id: null, rooms: { $sum: 1 }, capacity: { $sum: '$capacity' }, occupiedBeds: { $sum: '$occupiedBeds' } } }]),
+      readRoomAvailability(hostelType ? { hostelType } : {}),
       Allocation.countDocuments({ ...(hostelType ? { hostelType } : {}), status: 'Active' }),
       Allocation.find({ ...(hostelType ? { hostelType } : {}), status: 'Active' }).populate('student', 'fullName registrationNumber').sort({ allocatedAt: -1 }).limit(10).lean(),
       Allocation.distinct('student', { ...(hostelType ? { hostelType } : {}), status: 'Active' })
     ]);
     const studentsNeedingReconciliation = await User.countDocuments({ role: 'student', status: 'Approved', isActive: true, isRemoved: { $ne: true }, ...studentTypeFilter, _id: { $nin: allocatedStudentIds } });
-    const totals = roomTotals[0] || { rooms: 0, capacity: 0, occupiedBeds: 0 };
+    const totals = roomTotals.reduce((sum, room) => ({ rooms: sum.rooms + 1, capacity: sum.capacity + room.capacity, occupiedBeds: sum.occupiedBeds + room.occupiedBeds, availableBeds: sum.availableBeds + room.availableBeds }), { rooms: 0, capacity: 0, occupiedBeds: 0, availableBeds: 0 });
     return res.json({ success: true, summary: {
       hostelType: hostelType || 'all', totalRegisteredStudents, totalApprovedStudents,
       totalRegisteredWardens, totalApprovedWardens, totalRooms: totals.rooms,
       totalBeds: totals.capacity, occupiedBeds: totals.occupiedBeds,
-      availableBeds: Math.max(0, totals.capacity - totals.occupiedBeds),
+      availableBeds: totals.availableBeds,
       confirmedAllocations, recentAllocations, studentsNeedingReconciliation
     } });
   } catch (error) {
@@ -320,7 +313,6 @@ router.get('/warden/students', requireAuth, requireRole('warden'), async (req, r
 
 router.get('/warden/dashboard/summary', requireAuth, requireRole('warden'), async (req, res, next) => {
   try {
-    await ensureRoomInventory();
     const { hostelType, assignedVilla: villa } = req.user;
     if (!validTypes.includes(hostelType) || !villa) return res.status(409).json({ success: false, message: 'This warden account needs an explicit hostel and villa assignment.' });
     const allocations = await Allocation.find({ hostelType, villa, status: 'Active' }).select('student').lean();
@@ -333,12 +325,12 @@ router.get('/warden/dashboard/summary', requireAuth, requireRole('warden'), asyn
       User.countDocuments(studentScope),
       User.countDocuments({ ...studentScope, status: 'Approved', isActive: true }),
       User.countDocuments({ ...studentScope, status: 'Pending Approval' }),
-      HostelRoom.find({ hostelType, villa }).select('capacity occupiedBeds').lean(),
+      readRoomAvailability({ hostelType, villa }),
       MaintenanceComplaint.countDocuments({ hostelType, villa, status: { $nin: ['Resolved', 'Closed'] } }),
       WardenRoom.findOne({ hostelType, villa, warden: req.user._id, active: true }).select('roomNumber').lean()
     ]);
     const totalBeds = rooms.reduce((sum, room) => sum + room.capacity, 0), occupiedBeds = rooms.reduce((sum, room) => sum + room.occupiedBeds, 0);
-    return res.json({ success: true, summary: { hostelType, villa, wardenRoomNumber: wardenRoom?.roomNumber || null, registeredStudents, approvedStudents, pendingRegistrations, allocatedStudents: allocations.length, totalRooms: rooms.length, totalBeds, occupiedBeds, availableBeds: Math.max(0, totalBeds - occupiedBeds), maintenanceComplaints } });
+    return res.json({ success: true, summary: { hostelType, villa, wardenRoomNumber: wardenRoom?.roomNumber || null, registeredStudents, approvedStudents, pendingRegistrations, allocatedStudents: allocations.length, totalRooms: rooms.length, totalBeds, occupiedBeds, availableBeds: rooms.reduce((sum, room) => sum + room.availableBeds, 0), maintenanceComplaints } });
   } catch (error) { return next(error); }
 });
 
