@@ -17,9 +17,93 @@ const villas = [
 const fees = [['Villa 1–4','Four-person room','LKR 2,000 / room / year','LKR 500 / student / year'],['Villa 5','Double room','LKR 1,000 / room / year','LKR 500 / student / year'],['Villa 5','Single room','LKR 500 / room / year','LKR 500 / student / year']];
 
 function Header(){return <header className="public-header"><a className="public-brand" href="/"><span><Building2 size={23}/></span><b>SEUSL Hostels</b></a><nav aria-label="Public navigation">{nav.map(([label,path])=><a key={path} href={path}>{label}</a>)}</nav><div className="public-actions"><a className="public-login" href="/login">Login</a><a className="btn" href="/register">Register <ArrowRight size={15}/></a></div></header>}
-function Footer(){return <footer className="public-footer"><div><b>SEUSL Smart University Hostel Management</b><p>Accommodation information and student services.</p></div><div><a href="/rooms">Available rooms</a><a href="/how-to-use">How to use</a><a href="/contact">Contact</a><a href="/emergency">Emergency help</a></div><small>University-wide contact details are listed on the Contact Us page. No hostel-specific office contacts are published here.</small></footer>}
+function Footer() {
+  return <footer className="public-footer">
+    <div className="public-footer-inner">
+      <div className="public-footer-sections">
+        <section className="public-footer-information" aria-labelledby="footer-information-title">
+          <h2 id="footer-information-title">University / System Information</h2>
+          <p className="public-footer-name">SEUSL Smart Hostel Management</p>
+          <p className="public-footer-university">South Eastern University of Sri Lanka</p>
+          <p className="public-footer-description">A simple and reliable platform for university hostel services.</p>
+        </section>
+        <nav className="public-footer-navigation" aria-labelledby="footer-links-title">
+          <h2 id="footer-links-title">Quick Links</h2>
+          <ul>
+            <li><a href="/rooms">Available Rooms</a></li>
+            <li><a href="/how-to-use">How to Use</a></li>
+            <li><a href="/contact">Contact Us</a></li>
+            <li><a href="/emergency">Emergency Help</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div className="public-footer-copyright">
+        <p>© 2026 SEUSL Smart Hostel Management System. All rights reserved.</p>
+      </div>
+    </div>
+  </footer>;
+}
 function EmergencyCard({contact}){return <section className="emergency-card"><div className="emergency-symbol"><LifeBuoy size={27}/></div><div><span className="public-eyebrow">EMERGENCY ASSISTANCE</span><h2>Medical Emergency — Call 1990</h2><p>For urgent medical help, call Suwa Seriya directly. This website does not dispatch an ambulance or share your location. <a href="https://www.1990.lk/faquestions/how-can-i-request-for-an-ambulance/" target="_blank" rel="noreferrer">Suwa Seriya information</a></p>{contact?.emergencyContactsVerified&&<div className="verified-emergency-links">{contact.securityPhone&&<a href={`tel:${contact.securityPhone}`}>University security · {contact.securityPhone}</a>}{contact.hostelEmergencyPhone&&<a href={`tel:${contact.hostelEmergencyPhone}`}>Hostel office · {contact.hostelEmergencyPhone}</a>}</div>}</div><a className="emergency-call" href="tel:1990"><Phone size={18}/> Call 1990</a></section>}
-function HomePage({contact}){return <><section className="public-hero"><div className="public-hero-copy"><span className="public-eyebrow">SOUTH EASTERN UNIVERSITY OF SRI LANKA</span><h1>Welcome to SEUSL Smart University Hostel Management System</h1><p>Explore hostel accommodation, check room availability, and follow your application through the approval process.</p><div className="public-hero-actions"><a className="btn" href="/register/student">Register as Student <ArrowRight size={16}/></a><a className="btn light" href="/register/warden">Register as Sub-Warden</a><a className="text-link light-link" href="/rooms">View available rooms <ChevronRight size={15}/></a></div></div><div className="public-illustration" aria-hidden="true"><Building2 size={125} strokeWidth={1}/><div><BedDouble/><span>Campus living</span></div><i/><i/><i/></div></section><section className="public-section"><div className="section-title"><span className="public-eyebrow">ACCOMMODATION</span><h2>Five villas, one simple place to start</h2><p>Review room information and submit a preference. An administrator confirms any final allocation.</p></div><div className="public-villas">{villas.map(v=><article className="public-villa" key={v.name}><Building2/><h3>{v.name}</h3><p>{v.description}</p><a href="/rooms">Check availability <ArrowRight size={14}/></a></article>)}</div></section><section className="public-section facilities"><div className="section-title"><span className="public-eyebrow">HOSTEL FACILITIES</span><h2>Designed for student life</h2></div><div className="facility-grid">{[['Rooms & beds',BedDouble,'Room configurations vary by villa and room type.'],['Water & electricity',CheckCircle2,'Water and electricity are available.'],['Shared facilities',Users,'Common washrooms and toilets are provided.'],['Maintenance support',Wrench,'Submit and track maintenance complaints through the demo portal.'],['Hostel rules',ShieldCheck,'Cooking is prohibited in hostel rooms.']].map(([title,Icon,body])=><article key={title}><Icon/><b>{title}</b><p>{body}</p></article>)}</div></section><section className="public-section"><div className="section-title"><span className="public-eyebrow">ANNUAL ACCOMMODATION FEES</span><h2>Equal sharing by standard room capacity</h2><p>Each student’s annual contribution is calculated from the room fee and standard capacity. Vacant beds do not increase a student’s contribution.</p></div><div className="public-table-scroll"><table><thead><tr><th>Hostel</th><th>Room type</th><th>Annual room fee</th><th>Annual fee per student</th></tr></thead><tbody>{fees.map(row=><tr key={row.join('-')}>{row.map((cell,i)=><td key={i}>{cell}</td>)}</tr>)}</tbody></table></div></section><section className="public-section how-preview"><div><span className="public-eyebrow">HOW IT WORKS</span><h2>Register, wait for review, then sign in</h2><p>Registration records are pending until an administrator reviews them. A preferred room is not a confirmed allocation.</p><a className="btn" href="/how-to-use">See the step-by-step guide <ArrowRight size={16}/></a></div><div className="step-list"><p><span>01</span> Choose Student or Sub-Warden registration</p><p><span>02</span> Submit your details and room preference</p><p><span>03</span> Wait for administrator approval</p><p><span>04</span> Use the matching role portal</p></div></section><div className="public-section"><EmergencyCard contact={contact}/></div><section className="public-contact-strip"><MapPin/><div><b>University contact information</b><p>General university and administration contacts are listed on the Contact Us page. No hostel-specific office numbers are listed.</p></div><a href="/contact">Contact page <ArrowRight size={15}/></a></section></>}
+const heroImages = ['/images/hostel-1.png', '/images/hostel-2.png', '/images/hostel-3.png'];
+
+function HomeHero() {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updatePreference = () => setReducedMotion(preference.matches);
+    updatePreference();
+    if (typeof preference.addEventListener === 'function') {
+      preference.addEventListener('change', updatePreference);
+      return () => preference.removeEventListener('change', updatePreference);
+    }
+    // Support older browsers without MediaQueryList.addEventListener.
+    if (typeof preference.addListener === 'function') {
+      preference.addListener(updatePreference);
+      return () => preference.removeListener(updatePreference);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const timer = window.setInterval(() => {
+      setActiveSlide(current => (current + 1) % heroImages.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeSlide, reducedMotion]);
+
+  return <section className="public-hero public-hero-slideshow">
+    <div className="hero-backgrounds" aria-hidden="true">
+      {heroImages.map((src, index) => <img
+        key={src}
+        src={src}
+        alt=""
+        className={`hero-background${index === activeSlide ? ' is-active' : ''}`}
+        loading="eager"
+        decoding="async"
+      />)}
+    </div>
+    <div className="public-hero-copy"><span className="public-eyebrow">SOUTH EASTERN UNIVERSITY OF SRI LANKA</span><h1>Welcome to SEUSL Smart University Hostel Management System</h1><p>Explore hostel accommodation, check room availability, and follow your application through the approval process.</p><div className="public-hero-actions"><a className="btn" href="/register/student">Register as Student <ArrowRight size={16}/></a><a className="btn light" href="/register/warden">Register as Sub-Warden</a><a className="text-link light-link" href="/rooms">View available rooms <ChevronRight size={15}/></a></div></div><div className="public-illustration" aria-hidden="true"><Building2 size={125} strokeWidth={1}/><div><BedDouble/><span>Campus living</span></div><i/><i/><i/></div>
+    <div className="hero-slide-dots" role="group" aria-label="Hostel photographs">
+      {heroImages.map((src, index) => <button
+        key={src}
+        type="button"
+        className={`hero-slide-dot${index === activeSlide ? ' is-active' : ''}`}
+        aria-label={`Show hostel photograph ${index + 1} of ${heroImages.length}`}
+        aria-current={index === activeSlide ? 'true' : undefined}
+        onClick={() => setActiveSlide(index)}
+      ><span aria-hidden="true"/></button>)}
+    </div>
+  </section>;
+}
+
+function HomePage({contact}){return <><HomeHero/><section className="public-section"><div className="section-title"><span className="public-eyebrow">ACCOMMODATION</span><h2>Five villas, one simple place to start</h2><p>Review room information and submit a preference. An administrator confirms any final allocation.</p></div><div className="public-villas">{villas.map(v=><article className="public-villa" key={v.name}><Building2/><h3>{v.name}</h3><p>{v.description}</p><a href="/rooms">Check availability <ArrowRight size={14}/></a></article>)}</div></section><section className="public-section facilities"><div className="section-title"><span className="public-eyebrow">HOSTEL FACILITIES</span><h2>Designed for student life</h2></div><div className="facility-grid">{[['Rooms & beds',BedDouble,'Room configurations vary by villa and room type.'],['Water & electricity',CheckCircle2,'Water and electricity are available.'],['Shared facilities',Users,'Common washrooms and toilets are provided.'],['Maintenance support',Wrench,'Submit and track maintenance complaints through the demo portal.'],['Hostel rules',ShieldCheck,'Cooking is prohibited in hostel rooms.']].map(([title,Icon,body])=><article key={title}><Icon/><b>{title}</b><p>{body}</p></article>)}</div></section><section className="public-section"><div className="section-title"><span className="public-eyebrow">ANNUAL ACCOMMODATION FEES</span><h2>Equal sharing by standard room capacity</h2><p>Each student’s annual contribution is calculated from the room fee and standard capacity. Vacant beds do not increase a student’s contribution.</p></div><div className="public-table-scroll"><table><thead><tr><th>Hostel</th><th>Room type</th><th>Annual room fee</th><th>Annual fee per student</th></tr></thead><tbody>{fees.map(row=><tr key={row.join('-')}>{row.map((cell,i)=><td key={i}>{cell}</td>)}</tr>)}</tbody></table></div></section><section className="public-section how-preview"><div><span className="public-eyebrow">HOW IT WORKS</span><h2>Register, wait for review, then sign in</h2><p>Registration records are pending until an administrator reviews them. A preferred room is not a confirmed allocation.</p><a className="btn" href="/how-to-use">See the step-by-step guide <ArrowRight size={16}/></a></div><div className="step-list"><p><span>01</span> Choose Student or Sub-Warden registration</p><p><span>02</span> Submit your details and room preference</p><p><span>03</span> Wait for administrator approval</p><p><span>04</span> Use the matching role portal</p></div></section><div className="public-section"><EmergencyCard contact={contact}/></div><section className="public-contact-strip"><MapPin/><div><b>University contact information</b><p>General university and administration contacts are listed on the Contact Us page. No hostel-specific office numbers are listed.</p></div><a href="/contact">Contact page <ArrowRight size={15}/></a></section></>}
 
 function RoomsPage({roomRows,availableBeds,annualRoomFee,studentFee,genderForVilla}){const [villa,setVilla]=useState('All villas'),[building,setBuilding]=useState('All buildings'),[floor,setFloor]=useState('All floors'),[type,setType]=useState('All types'),[gender,setGender]=useState('All eligibility'),[availableOnly,setAvailableOnly]=useState(false);const buildings=useMemo(()=>[...new Set(roomRows.filter(r=>villa==='All villas'||r.villa===villa).map(r=>r.building))],[roomRows,villa]);const floors=useMemo(()=>[...new Set(roomRows.filter(r=>(villa==='All villas'||r.villa===villa)&&(building==='All buildings'||r.building===building)).map(r=>r.floor))],[roomRows,villa,building]);const rows=roomRows.filter(r=>(villa==='All villas'||r.villa===villa)&&(building==='All buildings'||r.building===building)&&(floor==='All floors'||String(r.floor)===floor)&&(type==='All types'||r.type===type)&&(gender==='All eligibility'||genderForVilla(r.villa)===gender)&&(!availableOnly||availableBeds(r.id)>0));return <main className="public-page"><div className="page-heading"><span className="public-eyebrow">PUBLIC ROOM DIRECTORY</span><h1>Available Rooms</h1><p>Availability is calculated from demo allocations and pending room preferences. No resident names or private records are displayed.</p></div><div className="room-filters"><label>Villa<select value={villa} onChange={e=>{setVilla(e.target.value);setBuilding('All buildings');setFloor('All floors')}}><option>All villas</option>{villas.map(v=><option key={v.name}>{v.name}</option>)}</select></label><label>Building<select value={building} onChange={e=>setBuilding(e.target.value)}><option>All buildings</option>{buildings.map(b=><option key={b}>{b}</option>)}</select></label><label>Floor<select value={floor} onChange={e=>setFloor(e.target.value)}><option>All floors</option>{floors.map(f=><option key={f} value={String(f)}>{f===0?'Ground floor':`Floor ${f}`}</option>)}</select></label><label>Room type<select value={type} onChange={e=>setType(e.target.value)}><option>All types</option>{[...new Set(roomRows.map(r=>r.type))].map(t=><option key={t}>{t}</option>)}</select></label><label>Gender eligibility<select value={gender} onChange={e=>setGender(e.target.value)}><option>All eligibility</option><option>Female</option><option>Male</option><option>Not configured</option></select></label><label className="availability-check"><input type="checkbox" checked={availableOnly} onChange={e=>setAvailableOnly(e.target.checked)}/> Available only</label></div><p className="muted">{rows.length.toLocaleString()} rooms · public aggregate view</p><div className="room-cards">{rows.slice(0,120).map(r=>{const free=availableBeds(r.id);return <article className="room-card" key={r.id}><div className="room-card-head"><BedDouble/><span className={`room-status ${free?'open':'full'}`}>{free?'Available':'Full'}</span></div><h3>{r.id}</h3><p>{r.villa}{r.villa==='Villa 5'?` · ${r.building}`:''} · {r.floor===0?'Ground floor':`Floor ${r.floor}`}</p><dl><div><dt>Room type</dt><dd>{r.type}</dd></div><div><dt>Total beds</dt><dd>{r.capacity}</dd></div><div><dt>Available beds</dt><dd>{free}</dd></div><div><dt>Gender eligibility</dt><dd>{genderForVilla(r.villa)}</dd></div><div><dt>Annual room fee</dt><dd>LKR {annualRoomFee(r).toLocaleString()}</dd></div><div><dt>Annual fee per student</dt><dd>LKR {studentFee(r).toLocaleString()}</dd></div></dl><a href="/register">Choose as preference <ArrowRight size={14}/></a></article>})}</div>{rows.length>120&&<p className="demo-callout">Showing the first 120 matches. Filter by villa, building, floor, or room type to narrow the directory.</p>}<p className="demo-callout">Room preferences are not confirmed allocations. Villa 5’s displayed count follows this prototype’s assumption of 50 rooms in each H1, H2, and H3 building; confirm the official count before deployment.</p></main>}
 

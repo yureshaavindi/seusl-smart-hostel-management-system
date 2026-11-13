@@ -1,203 +1,413 @@
 # SEUSL Smart University Hostel Management System
 
-React 18/Vite frontend with an Express 5 API and Mongoose connection. The warm earthy UI and hostel, room, complaint, announcement, and annual equal-sharing payment features remain. Registration, authentication, approval, room inventory, public availability, room allocation, annual fee obligations, payment receipt history, public warden contacts, private student-warden messages, warden profile updates, complaints, and announcements use MongoDB; some other dashboard areas still include local demonstration data.
+## Overview
 
-## Run locally
+A MERN stack personal project for managing university hostel applications, room and bed allocations, annual fees, maintenance complaints, and communication between students and hostel staff.
 
-Backend requires Node.js 20.19 or newer. Install and run it in one terminal:
+The system provides separate Student, Sub-Warden, and Administrator interfaces, with a React frontend and a MongoDB-backed Express API. It models Male and Female hostel sections, each containing five villas, and uses the existing brown and cream visual theme.
+
+This is an independent portfolio and learning project, not an official university service. Core workflows persist in MongoDB; remaining browser-local demonstration features are identified below. Online card payments are simulated and never charge money.
+
+## Key Features
+
+- **Public website:** accommodation information, live room availability, registration guidance, university contact information, and emergency calling links.
+- **Homepage:** local hostel photographs rotate every five seconds with a one-second fade, manual navigation dots, and reduced-motion support.
+- **Account registration:** separate Student and Sub-Warden forms, server-side validation, password hashing, and Administrator approval.
+- **Role-based access:** authenticated dashboards and server-side role, account-status, student-ownership, and hostel/villa checks.
+- **Room allocation:** transactional approval and first-free-bed allocation in the requested room, with unique active-bed and active-student constraints.
+- **Inventory visibility:** allocation-derived availability, bed labels, and read-only occupancy discrepancy reporting.
+- **Annual fees:** equal sharing by standard room capacity, student receipt submissions, Administrator verification, and verified cash receipts recorded by Sub-Wardens.
+- **Maintenance complaints:** allocation-scoped submissions, staff updates, action history, and student notifications.
+- **Communication:** private student–warden conversations, replies, read states, and recipient-specific inbox removal.
+- **Announcements and rules:** scoped publication, student visibility, and persistent in-app notifications.
+- **Account recovery:** Administrator-reviewed Student/Sub-Warden password requests and separate key-based Administrator recovery.
+
+### Implemented Features and Demonstration Boundaries
+
+| Area | Current implementation |
+| --- | --- |
+| Registration, login, approval, allocations, and room availability | Express API and MongoDB |
+| Annual fee obligations, receipt verification, and cash records | Express API and MongoDB |
+| Complaints, announcements, hostel rules, messages, and notifications | Express API and MongoDB |
+| Warden profile updates | MongoDB-backed updates to permitted contact/profile fields |
+| Reports and CSV export | Browser-local demonstration data; not an authoritative financial or occupancy report |
+| Administrator Applications view | Includes a legacy browser-local demonstration workflow; use Registrations for actual account approval and allocation |
+| Some settings, optional hostel-office contacts, and student profile editing | Browser-local demonstration state; not all settings control the API |
+| Online card checkout | Simulation only; no bank or payment gateway integration |
+| Email, SMS, push notifications, and complaint attachments | Not implemented; messages and notifications remain inside the website |
+
+Use synthetic accounts and data when demonstrating the project. Browser-local settings do not replace backend environment configuration or database records.
+
+## Technology Stack
+
+| Layer | Technologies used |
+| --- | --- |
+| Frontend | React 18, Vite 5, JavaScript ES modules, HTML, existing CSS |
+| Icons | Lucide React |
+| Backend | Node.js, Express 5 |
+| Database | MongoDB Atlas or another transaction-capable MongoDB deployment, Mongoose 9 |
+| Authentication | JSON Web Tokens with `jsonwebtoken`, `bcryptjs`, `cookie-parser` |
+| Validation and HTTP protection | Zod, Helmet, CORS, `express-rate-limit` |
+| Configuration | `dotenv` and runtime environment variables |
+| Tests | Node.js test runner, strict assertions, React server rendering, and isolated MongoDB integration tests |
+
+The frontend uses the existing pathname-based navigation and components. There is no additional router, animation library, or payment SDK dependency.
+
+## User Roles
+
+| Role | Main responsibilities |
+| --- | --- |
+| **Student** | Register with an accommodation preference, view a confirmed allocation, submit fee references and complaints, contact the assigned warden, and read applicable announcements and rules. |
+| **Sub-Warden** | Register for a hostel/villa position, review assigned-villa students and applications, manage complaints, record received cash payments, reply to student messages, publish scoped announcements, and update permitted profile fields. |
+| **Administrator** | Approve/reject registrations, reconcile eligible unallocated students, manage users and hostel configuration, review fee receipts, manage complaints and announcements, review password-reset requests, and inspect database-backed summaries. |
+
+Sub-Warden accounts use the internal API role `warden`. Administrators are central and do not require a hostel assignment. There is no public Administrator registration endpoint; the first Administrator is provisioned separately.
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser: React frontend] -->|Relative /api requests| API[Express API]
+    API --> Guards[Authentication, authorization and Zod validation]
+    Guards --> Models[Mongoose models and services]
+    Models --> Database[(MongoDB Atlas)]
+```
+
+During development, Vite proxies `/api` to the backend. API requests include the session cookie. Protected routes verify the JWT and recheck account status, role, and token version against the database.
+
+The API uses MongoDB transactions for related operations such as account approval, bed allocation, fee-obligation creation, password changes, and selected notification writes. A standalone MongoDB server without transaction support is insufficient for these workflows; use Atlas or a replica set.
+
+### Repository Structure
+
+```text
+.
+├── public/images/       # Local homepage hostel photographs
+├── src/
+│   ├── api/             # API client and notification helpers
+│   ├── App.jsx          # Application shell and dashboard navigation
+│   ├── PublicSite.jsx   # Public pages and homepage hero
+│   └── ...              # Role-specific components and styles
+├── tests/               # Frontend and shared policy tests
+├── backend/
+│   ├── src/
+│   │   ├── config/      # Database connection and frontend-origin configuration
+│   │   ├── middleware/  # Authentication, authorization and login rate limiting
+│   │   ├── models/      # Mongoose schemas
+│   │   ├── routes/      # Express API routes
+│   │   └── services/    # Inventory, availability and fee logic
+│   ├── scripts/         # Explicit provisioning and maintenance commands
+│   ├── tests/           # Backend and MongoDB integration tests
+│   └── .env.example     # Configuration template; contains no working secrets
+├── package.json
+└── vite.config.js
+```
+
+## Main Workflows
+
+### Registration and Approval
+
+1. A Student or Sub-Warden submits the relevant registration form.
+2. The API validates the details, hashes the password, and creates an inactive `Pending Approval` account.
+3. An Administrator approves or rejects the registration and records the review.
+4. Student approval validates the saved hostel/villa/room preference and assigns a bed in the same transaction.
+5. If the requested room is unavailable or incompatible, the registration remains pending with a review-required reason. Another room is not silently substituted.
+6. Approved, active users sign in through their matching role.
+
+A room preference is not a reservation. Warden registration identifiers must match the selected hostel and villa, and a unique position key reserves one pending/approved primary Warden position per hostel/villa.
+
+### Hostel Room and Bed Allocation
+
+The canonical catalog contains **1,900 student rooms and 6,850 student beds** across both hostel sections.
+
+| Configuration, per hostel section | Rooms | Beds | Annual room fee |
+| --- | ---: | ---: | ---: |
+| Each of Villas 1–4: Quad rooms | 200 | 800 | LKR 2,000 |
+| Villa 5: Double rooms across H1/H2/H3 | 75 | 150 | LKR 1,000 |
+| Villa 5: Single rooms across H1/H2/H3 | 75 | 75 | LKR 500 |
+| **Total per section** | **950** | **3,425** | — |
+
+Male and Female room identifiers use separate prefixes. Beds are represented by allocation labels from `B1` up to the room capacity. Ten dedicated Warden rooms are stored separately and do not reduce student capacity.
+
+Approval and eligible-student reconciliation preserve transactional room updates and allocation history. Unique partial indexes enforce one active allocation per student and one active allocation per room/bed. Student removal releases the active allocation and cancels its current-year fee obligation while preserving history.
+
+Normal room/contact/dashboard reads do not provision inventory or repair occupancy. Availability counts and available-bed labels are derived together. Ambiguous legacy records fail closed: uncertain beds are not offered for booking.
+
+Admin room responses add `storedOccupiedBeds`, `activeAllocationCount`, `occupancyIssues`, and `availabilityUncertain` for investigation. In uncertain rooms, the response treats uncertain slots as unavailable so existing frontend totals cannot advertise them as free. Diagnostics never rewrite stored counters or allocations; an unsafe occupancy decrement returns a conflict and rolls back.
+
+### Fee Management
+
+The annual student contribution is the annual room fee divided by **standard capacity**, not current occupancy. The default catalog produces **LKR 500 per student per academic year** for all three room types.
+
+- One annual obligation is maintained per student and academic year.
+- A Student submits an amount and optional receipt reference for Administrator verification; this is a record submission, not an online money transfer or file upload.
+- Only verified real payment records reduce the outstanding balance.
+- Pending submissions reserve collection capacity to prevent overlapping collection.
+- A Sub-Warden records cash already received from an eligible student in the assigned hostel/villa. The server generates a receipt and marks it verified immediately.
+- Cash collection requires a UUID idempotency key; retries do not create duplicate receipts.
+- Administrator review conditionally updates only a `Pending Verification` receipt. Duplicate or competing decisions return HTTP 409.
+- If the decision is saved but its notification fails, the API still reports success with `notificationDelivered: false`; delivery is best effort and has no automatic retry queue.
+
+**Pay Online (Demo) is entirely simulated.** It collects no card credentials, contacts no bank, and charges no money. Success, failure, cancellation, and pending outcomes are stored separately. Demo activity does not create real receipts, reduce balances, change collected totals, or reserve cash-collection capacity. Pending checkouts expire after 30 minutes. Historical `Demo Card` receipts remain stored but are excluded from real accounting.
+
+### Complaints
+
+Students with an active allocation submit a category, subject, and description. The server derives identity and room scope from the session and allocation. Assigned Wardens and Administrators receive in-app notifications.
+
+Staff can update complaint status and notes, with an action history retained for review. Students can track their own complaints. Legacy status labels remain readable. Complaint image uploads are not implemented.
+
+### Announcements, Rules, Messages, and Notifications
+
+- Administrators manage announcements; Wardens create student announcements for their assigned hostel/villa and may delete their own announcements.
+- Wardens can manage only their own hostel rules within a validated assigned hostel/villa. Missing, invalid, unconfigured, or incompatible assignments are denied. Administrators retain global and hostel-wide rule scopes.
+- Students see published rules applicable to their allocation. Rule publication and relevant important-rule changes notify affected students.
+- Students message the Warden associated with their confirmed allocation; they cannot choose an arbitrary recipient. Wardens read and reply within their assigned scope.
+- Inbox removal is recipient-specific; the stored thread and the other participant's copy remain.
+- Notifications support marking one/all read and clearing a recipient's history. Opening the dropdown alone does not mark notifications read; accessible links open the relevant record.
+- Notifications are in-app records, not email, SMS, or push messages.
+
+Public Warden contact lookup displays only approved, active accounts whose phone number has been explicitly approved for public display. University-wide contacts are distinguished from optional hostel-specific contacts. The public Contact Us page has no general enquiry form; Administrators can still review existing contact enquiries. Emergency links open the phone dialer; the application does not dispatch emergency services or share a location.
+
+### Password Changes and Recovery
+
+Authenticated password changes conditionally match the observed password hash, token version, and active account state. The password update, version increment, and reset-token revocation share a transaction; a stale change returns HTTP 409 rather than overwriting a newer recovery decision.
+
+For Students/Sub-Wardens, Forgot Password submits a hashed proposed password for Administrator review. The response is generic for eligible and unknown accounts. Repeated submissions update the existing pending request; an outdated Admin review is rejected. Administrators must independently verify identity and record a verification note before approval. Approval applies the pending hash and invalidates prior sessions; rejection does not change the current password.
+
+Administrator recovery uses a separately provisioned recovery key and short-lived, single-use reset authorization. The server stores the authorization hash and explicitly checks expiry and consumption; TTL cleanup is not the authorization check.
+
+## Installation and Local Setup
+
+### Prerequisites
+
+- Node.js **20.19 or newer** and npm.
+- Git.
+- A MongoDB Atlas cluster or another transaction-capable replica set.
+- A dedicated database for development and a separate test deployment/database access policy for integration tests.
+
+### 1. Clone and Install
 
 ```bash
-npm --prefix backend install
+git clone https://github.com/yureshaavindi/seusl-smart-hostel-management-system.git
+cd seusl-smart-hostel-management-system
+npm ci
+npm --prefix backend ci
+```
+
+### 2. Configure the Backend Locally
+
+```bash
 cp -n backend/.env.example backend/.env
-# Edit backend/.env with your MongoDB Atlas URI and a private JWT_SECRET.
-npm --prefix backend run migrate:hostel-sections
+```
+
+Create the file only if it does not already exist. Edit the local copy to supply the required configuration. The application server loads `backend/.env` relative to its own location, including when launched from the repository root.
+
+For Atlas, create a database user with appropriate limited permissions, configure Network Access for the development machine, and use a URI with an explicit database-name path. Use a private, random JWT signing secret of at least 32 characters. Never put database credentials or signing secrets in frontend code or `VITE_*` variables.
+
+### 3. Provision a New Empty Inventory Explicitly
+
+**Skip this step for an existing populated database.** Provision inventory before creating the first Administrator, because the command refuses databases containing existing records. Keep application writers stopped during setup.
+
+Set `INVENTORY_PROVISION_URI` securely in the shell, targeting the intended empty development database, then run:
+
+```bash
+npm --prefix backend run provision:inventory -- --database=YOUR_NEW_EMPTY_DATABASE --confirm-empty-database
+```
+
+Replace the database-name placeholder with the same new database selected for the application. This command does not read `.env`, does not fall back to `MONGODB_URI`, and requires explicit confirmation. It creates inventory records and indexes, not accounts or automatic repairs. No public setup endpoint exists.
+
+Inspect any failed or partial setup before retrying. Do not use this command to repair an existing deployment.
+
+### 4. Provision the First Administrator
+
+Configure the Administrator provisioning variables listed below in the local backend environment or shell, then run:
+
+```bash
+npm --prefix backend run provision:admin
+```
+
+The provisioning password must be 16–72 UTF-8 bytes. An optional recovery key must be 32–72 UTF-8 bytes. Store both securely and remove temporary provisioning credentials when no longer needed.
+
+An existing Administrator's password is not overwritten by rerunning this command. Supplying a recovery key for an existing Administrator updates that recovery-key hash. This script is an explicit database operation, not part of normal server startup.
+
+## Environment Variables
+
+Names and purposes only; no working credentials or secret values are included here.
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI` | Application database connection; include the intended database name. |
+| `JWT_SECRET` | Private JWT signing secret. |
+| `NODE_ENV` | Runtime mode; controls production cookie and origin behavior. |
+| `PORT` | Backend listening port. |
+| `FRONTEND_ORIGINS` | Comma-separated allowed frontend origins. |
+| `STUDENT_REGISTRATION_REGEX` | Optional server-side student registration-number pattern. |
+| `ACADEMIC_YEAR` | Optional consecutive academic-year pair; otherwise derived from the current calendar year. |
+| `API_PROXY_TARGET` | Optional Vite development API target; supply to the frontend process. |
+| `ADMIN_NAME` | Administrator provisioning name. |
+| `ADMIN_REGISTRATION_NUMBER` | Administrator provisioning login identifier. |
+| `ADMIN_EMAIL` | Administrator provisioning email. |
+| `ADMIN_PASSWORD` | Initial Administrator provisioning password. |
+| `ADMIN_RECOVERY_KEY` | Optional separately stored Administrator recovery key. |
+| `ADMIN_PHONE` | Optional Administrator provisioning contact field. |
+| `ADMIN_ADDRESS` | Optional Administrator provisioning address field. |
+| `INVENTORY_PROVISION_URI` | Explicit connection for empty-database inventory provisioning; supplied through the shell. |
+| `MONGODB_TEST_URI` | Dedicated integration-test connection; supplied to the test process. |
+| `HOSTEL_ASSIGNMENTS_FILE` | Optional private mapping-file path for the explicit legacy migration. |
+
+`.env` files are ignored by Git. The backend template is a starting point; script-only and test-only variables are not necessarily present in that template. Never publish environment files, connection strings, reset authorizations, session cookies, or database exports.
+
+## Running Frontend and Backend
+
+Start the API in one terminal:
+
+```bash
 npm --prefix backend run dev
 ```
 
-Run the frontend in another terminal:
+Start Vite in another terminal:
 
 ```bash
-npm install
 npm run dev
 ```
 
-Vite proxies `/api/*` to `http://localhost:4000`. Set `API_PROXY_TARGET` if your API is hosted elsewhere locally. Verify the API with `curl http://localhost:4000/api/health`; the health response reports whether MongoDB is connected.
+The default API address is `http://localhost:4000`; Vite normally starts at `http://localhost:5173` and prints its actual address. Relative `/api` requests are proxied to the backend. If the API runs elsewhere locally, supply `API_PROXY_TARGET` to the Vite process.
 
-## Contact Us and contact messages
-
-The public Contact Us page lists university-wide contact information for South Eastern University of Sri Lanka: the University Park, Oluvil address and map link, general telephone numbers, the Registrar's Office telephone and email, general fax, and official website. These are university contacts; no hostel-specific office number, email, hours, or contact person is implied. Public warden lookup uses the existing MongoDB warden assignments and displays only approved, active wardens whose phone number an administrator has explicitly approved for public display. The Contact Us page does not include a general message form.
-
-Approved students can use **Contact My Warden** from the student dashboard to call the warden assigned to their confirmed villa or send a private website message. The server derives the student and warden from the authenticated account and active allocation; students cannot choose a recipient or access another student's conversations. Wardens use **Student Messages** to review messages from their assigned villa, view the student's permitted allocation/contact details, mark a message read, and reply. Message threads and in-app notifications are stored in MongoDB and remain available after a refresh. No SMS, email, or push message is sent. Previous general contact enquiries remain available to administrators.
-
-Each hostel section/villa has a dedicated `WardenRoom` record (`V1` through `V5`), separate from `HostelRoom`, so staff accommodation never changes student room or bed counts. Inventory initialization safely upserts these records and links only an approved, active warden. Administrators manage the room association by updating the warden's assigned hostel and villa in **Users → Sub-Wardens**.
-
-Test locally by starting MongoDB, the backend (`npm --prefix backend run dev`), and the frontend (`npm run dev`). Open `/contact` and select a hostel/villa; verify that only an administrator-approved public warden phone appears and that **Call Warden** opens a `tel:` link. Sign in as an approved student with a confirmed allocation, send a message from **Contact My Warden**, then sign in as its assigned warden and read/reply from **Student Messages**. Confirm that notifications, message history, and replies persist after refreshing. Run `npm --prefix backend test`, `npm test`, and `npm run build`; the MongoDB end-to-end coverage in `backend/tests/roomWorkflow.integration.test.js` runs only when `MONGODB_TEST_URI` points to an isolated test database. No database migration or new environment variable is required.
-
-## Notifications, warden profile, messages, and announcements
-
-Notifications are stored per recipient in MongoDB. Users can mark one or all notifications read, or clear only their own history; clearing is a soft state and does not delete records. Clicking an accessible notification opens its linked message, announcement, complaint, or payment record. Unavailable or out-of-scope records do not produce a navigation link. The dropdown refreshes periodically and does not mark notifications read merely by opening.
-
-Wardens can view their MongoDB-backed profile and update their full name, email, phone number, and residential address. Assignment, role, registration number, approval status, gender, and staff room remain server-controlled. Profile updates are saved under the same MongoDB user ID, so relationships and login identity remain intact. Students and wardens can remove a conversation from their own inbox; the thread remains stored, the other participant retains their copy, and notifications for the deleting user's inbox are marked read.
-
-Announcements are stored in the `announcements` collection and use the existing persistent `portalnotifications` collection. Admins can create, edit, and delete announcements; wardens can create villa-scoped student announcements and delete only their own; students have read-only access. Notification links open the specific announcement or conversation and are scoped to the signed-in user. Existing browser-local demonstration announcements are not imported automatically because they have no verified MongoDB author or audience.
-
-Student complaints are stored in `maintenancecomplaints`. A student can submit a complaint only with an active allocation; the backend gets the student's identity and room scope from the authenticated account and allocation. The assigned warden and administrators are notified. Wardens see and update complaints in their assigned hostel/villa, while administrators can filter and manage all complaints. Student, warden, and administrator updates are scoped and audited in each complaint's action history; changes notify the student without repeating notifications for unchanged submissions. Legacy `Open` and `Closed` complaint statuses remain readable and are mapped to Pending and Resolved in the staff interface. Optional image attachment was not added because the project has no existing secure upload mechanism.
-
-Relevant endpoints include `GET /api/notifications`, `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all`, `DELETE /api/notifications/clear`; `GET/PATCH /api/warden/profile`; `GET/POST /api/student/complaints`; `GET /api/warden/complaints`, `PATCH /api/warden/complaints/:id/status`; `GET /api/admin/complaints`, `PATCH /api/admin/complaints/:id/status`; `GET/POST /api/announcements`, `PATCH/DELETE /api/announcements/:id`; and `DELETE /api/student/messages/:id` or `/api/warden/messages/:id`. Notification and complaint records use MongoDB ObjectId references. No new environment variable or data migration is required; Mongoose creates the complaint collection/indexes and optional notification reference/clear-state fields compatibly.
-
-To verify manually, sign in as a warden, update the four permitted profile fields, save, refresh, and confirm the values persist without changing the warden's room or assignment. As a student with an active allocation, submit a complaint and confirm its Pending record appears in the student tracker, the assigned warden's complaint list, and the admin list. Update it as the warden and admin, check the action history and student notifications, then click each notification to open the corresponding record. In the notification dropdown, test mark-all-read and confirmed clear, and verify another account's notifications are unaffected. Run `npm --prefix backend test`, `npm test`, and `npm run build`. The MongoDB workflow integration test is skipped unless `MONGODB_TEST_URI` points to an isolated database whose name contains `test`; it requires transaction-capable MongoDB/Atlas.
-
-## MongoDB Atlas configuration
-
-1. Create an Atlas project and cluster.
-2. Create a database user with a strong password and only the permissions the application requires.
-3. Add the development machine's IP to the Atlas Network Access list.
-4. Copy the Atlas Drivers URI into `backend/.env` as `MONGODB_URI` and set the database name. Do not put the URI or other secrets in `VITE_*` variables.
-5. Keep `.env` local. The root `.gitignore` excludes it. Never commit credentials.
-
-`backend/.env.example` lists configuration names without secret values. Generate a private signing key locally (for example, with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`) and put the output in `JWT_SECRET`. Do not share or commit it.
-
-### MongoDB connection troubleshooting
-
-The API loads `backend/.env` relative to `backend/src/server.js`, including when started from the repository root. The MongoDB setting is `MONGODB_URI`; the API health endpoint reports the connection state:
+Check API availability and database state:
 
 ```bash
 curl http://localhost:4000/api/health
 ```
 
-On connection errors, the backend logs the safe driver error and up to three underlying server errors, redacting MongoDB URIs and credential-like values. It retries failed connections every five seconds and stops retrying after an intentional database disconnect. A URI without a database-name path uses the driver's default database; specify the intended database in the Atlas URI path to avoid connecting to an unexpected database.
-
-For `MongooseServerSelectionError`, verify in Atlas that the cluster is running, the database user's username/password are correct and URL-encoded if they contain reserved characters, and the connecting machine's current public IP is allowed in **Network Access**. Also check that the database user has access to the selected database and that the network permits DNS SRV and outbound TLS connections. Never paste the URI, credentials, or full `.env` into issue reports or chat.
-
-## Male and Female Hostel migration
-
-Stop the running API before applying this idempotent migration:
+For a frontend production build and local preview:
 
 ```bash
-npm --prefix backend run migrate:hostel-sections
+npm run build
+npm run preview
 ```
 
-The migration removes only the old unique index on `hostelvillas.name` so the same villa name can exist in each section; it does not delete records. It creates separate Male/Female hostel records, ten typed villa records, and any missing typed room inventory. New room IDs are prefixed `M-` or `F-`. Villa 5 follows the existing inventory layout of 50 rooms in each of H1/H2/H3 (25 double and 25 single per building), with the existing fees. `$setOnInsert` preserves typed room configuration already present.
+`npm --prefix backend start` runs the API without watch mode. Vite preview inherits the configured API proxy, but does not start the backend; keep the API running and allow the preview origin in `FRONTEND_ORIGINS` when testing API calls. Preview is a local verification tool, not a production hosting setup. For deployment, configure `/api` routing, allowed frontend origins, HTTPS, and SPA route fallback separately.
 
-Legacy students, wardens, villas, rooms, and allocations without `hostelType` remain unassigned and are excluded from section-specific workflows. The migration does not infer sections from gender or old villa labels. Review old records and explicitly map only those with a confirmed section. To supply reviewed mappings, create a private local JSON file and set `HOSTEL_ASSIGNMENTS_FILE=/absolute/path/to/assignments.json` when rerunning the migration. Example:
+### Testing on a Phone Over the Local Network
 
-```json
-{
-  "villas": { "Villa 1": "male", "Villa 2": "male" },
-  "rooms": { "V1-F1-R001": "male" },
-  "users": {
-    "SEU/IS/21/ICT/001": "male",
-    "SW/G/V1/01": { "hostelType": "female", "assignedVilla": "Villa 1" }
-  }
-}
-```
+Use the network URL printed by Vite while both devices are on the same network. In non-production mode, the API permits the host machine's private network addresses on ports corresponding to configured loopback frontend origins. It does not authorize arbitrary private-network hosts or ports.
 
-A student's preferred room must also be explicitly mapped to the same section. The migration checks gender, requires a villa for a warden, preserves every record, and never modifies Admin accounts. Keep the mapping file private and remove it when finished.
+If the UI reports **Request origin is not allowed**, verify the exact scheme, hostname, and port, check `FRONTEND_ORIGINS`, and restart the backend after configuration changes. Production uses the explicit origin allowlist and does not expand it for LAN access. Do not solve origin failures by enabling wildcard credentialed access.
 
-## Authentication and registration implemented
+### Database Connection Troubleshooting
 
-- Student and sub-warden registration validate server-side, reject duplicate registration numbers/emails, hash passwords with bcrypt, discard confirmation passwords, and create inactive `Pending Approval` accounts.
-- Public administrator registration does not exist. Login requires a role, registration number, and password. Successful sessions use a signed, expiring JWT in an HttpOnly, SameSite=Lax cookie. Pending, rejected, suspended, and role-mismatched accounts cannot access protected API routes.
-- Admin > Registrations reads the MongoDB queue, supports status/role/search filters, and records the reviewing administrator and time when approving or rejecting.
-- A one-time administrator provisioning script is provided. Set `ADMIN_NAME`, `ADMIN_REGISTRATION_NUMBER`, `ADMIN_EMAIL`, and a unique `ADMIN_PASSWORD` (at least 16 characters) in the ignored backend environment file, then run `npm --prefix backend run provision:admin`. It hashes the password and is safe to rerun; an existing administrator is left unchanged. Remove the provisioning password from the environment after use if it is no longer required.
-- Student section is derived from gender and checked by the API. Warden registration uses section-specific IDs (`SW/M/V1/01` or `SW/F/V1/01`) and requires Admin approval. One primary warden is enforced per hostel/villa, allowing one male and one female warden for Villa 1.
+For `MongooseServerSelectionError`, check cluster availability, database-user permissions, URI encoding, Atlas Network Access, DNS SRV resolution, and outbound TLS access. Keep the selected database name explicit. The backend retries connection failures and redacts URI/credential-like values from diagnostic messages. Never paste a full URI or `.env` file into an issue report.
 
-## Current integration boundary
+## Testing
 
-The registration and login forms, dashboard session gate, admin registration review, room inventory, allocation, and public room availability use real API requests. Passwords are never written to frontend storage. Student room preferences do not reserve a bed. Admin approval and first-free-bed allocation are one MongoDB transaction. If the requested room is full or incompatible, the account stays pending with `allocationReviewStatus: Review Required`; the backend does not substitute another room. The room catalog is inserted with `$setOnInsert` and contains 950 rooms per hostel section: 800 four-person rooms in Villas 1–4 and 150 rooms in H1/H2/H3 for Villa 5. Legacy untyped room records are preserved and excluded until explicitly mapped.
-
-Admin approval allocates the requested bed automatically, creates or updates the student’s annual fee obligation in the same MongoDB transaction, and unique active student and room-bed indexes prevent duplicate assignments. Annual room charges are LKR 2,000 for Villa 1–4 Quad rooms, LKR 1,000 for Villa 5 Double rooms, and LKR 500 for Villa 5 Single rooms. The contribution is divided by standard room capacity, producing LKR 500 per student. The `ACADEMIC_YEAR` backend setting can explicitly configure the year (for example `2026/2027`); if empty, the API uses the current calendar year and following year. Student fee views and payment receipt history, student payment submissions, and administrator receipt verification are database-backed. Complaints and some other dashboard areas still include demonstration/local behavior.
-
-Dashboard routes require a valid approved session in the frontend and protected endpoints recheck role/status in MongoDB. Admin endpoints are admin-only; warden roster and room endpoints derive hostel and villa scope from the authenticated warden account; student allocation reads are scoped to the authenticated student. This is not a production security review; production deployment still requires an appropriate CSRF strategy and review of remaining data APIs.
-
-## Tests
+Run backend tests:
 
 ```bash
 npm --prefix backend test
-npm --prefix backend run test:integration
+```
+
+Run only the frontend test directory, or use the root test command for both directories:
+
+```bash
+node --test tests/*.test.js
 npm test
+```
+
+Build the frontend:
+
+```bash
 npm run build
 ```
 
-Backend tests cover health, validation, authorization boundaries, and the complete two-section room catalog layout. Frontend tests cover annual fee rules and public route rendering. The MongoDB workflow test is skipped unless `MONGODB_TEST_URI` points to a dedicated test database; it creates and cleans up only its own temporary records. Do not point it at a shared/production database. You can also inspect the live availability with `curl 'http://localhost:4000/api/public/rooms?hostelType=male'` or replace `male` with `female`.
+Tests cover validation, role/ownership boundaries, room catalog invariants, read-only inventory access, fee policies, notification behavior, password recovery, conditional payment review, and password-change concurrency guards. Frontend tests include public-page rendering, dashboard navigation, API-client behavior, and password controls.
 
-## Room workflow endpoints
+### MongoDB Integration Tests
 
-- `GET /api/public/rooms?hostelType=male|female` — public, section-scoped available rooms only; no student data.
-- `PATCH /api/admin/registrations/:id/review` — Admin approval atomically assigns the first free bed in the student's requested room; rejection never allocates.
-- `GET /api/admin/students`, `GET /api/admin/rooms`, `GET /api/admin/allocations`, `GET /api/admin/dashboard/summary` — administrator-only read views.
-- `GET /api/warden/students`, `GET /api/warden/rooms` — authenticated warden's assigned hostel and villa only.
-- `GET /api/student/allocation`, `GET /api/student/dashboard` — authenticated student's own confirmed allocation and dashboard data.
-
-
-## Annual fees and existing allocations
-
-The API stores obligations in the `annualfeeobligations` collection and submitted receipts in `feepayments`. A unique student/academic-year index prevents duplicate obligations. Allocation approval and administrator reconciliation upsert the obligation in the same transaction as the bed allocation. Reallocation updates the obligation’s allocation and room snapshot while leaving its payment records linked; allocation cancellation marks the obligation cancelled and keeps its payment history.
-
-To safely backfill or refresh obligations for all existing active, section-assigned allocations, set `ACADEMIC_YEAR` in `backend/.env` if needed and run:
+Set `MONGODB_TEST_URI` securely for a **dedicated transaction-capable test environment**, then run the backend suite. The main room workflow also has a package shortcut:
 
 ```bash
-npm --prefix backend run backfill:annual-fees
+npm --prefix backend run test:integration
 ```
 
-This command only upserts obligations and never deletes or resets students, allocations, or payment records. It can be rerun safely. Records with missing students, rooms, or mismatched hostel/room identifiers are skipped and counted for review.
+That shortcut runs the room workflow file only; it does not replace the full backend suite. Individual focused tests can also be run directly, for example:
 
-Fee endpoints: `GET /api/student/fees`, `POST /api/student/fees/payments`, `GET /api/admin/fees`, and `PATCH /api/admin/fees/payments/:id/review`.
-
-### Cash payment through a warden
-
-Approved wardens can open **Fee Records** to view the current annual obligations and payment history for students in their assigned hostel and villa. They enter the received amount and payment date, with optional notes; the server generates a unique receipt number. After confirmation, a saved cash receipt is immediately marked verified, identifies the receiving warden, updates the student's verified paid amount and outstanding balance, and appears in student, warden, and administrator fee records.
-
-The API enforces the warden's assigned hostel/villa and the student's approved active allocation, prevents cash amounts from exceeding the remaining balance after verified and pending payments, and requires an idempotency key so retries cannot create duplicate payments. MongoDB stores the receipt and audit event in the same transaction. Existing student-submitted receipts and records are retained and displayed separately from cash. Administrators can filter annual obligations by hostel, villa, and payment status.
-
-- `GET /api/warden/fees` — assigned villa's current annual obligations and payment records.
-- `POST /api/warden/fees/payments` — record `{ "obligationId", "amount", "paymentDate", "notes?" }` as a verified cash payment; send a UUID `Idempotency-Key` header.
-
-To verify manually, start MongoDB and the API/frontend as described above, then sign in as an approved warden. Open **Fee Records**, choose an assigned student with an outstanding LKR 500 balance, enter LKR 500 and a payment date, and confirm the dialog. Confirm the generated receipt, zero balance, and cash record in the student's **Fee Records**, the warden's records, and Admin > **Fee Records**. Try an amount above the remaining balance and confirm it is rejected. Automated coverage is in `backend/tests/annualFees.test.js`, `backend/tests/api.test.js`, and `backend/tests/roomWorkflow.integration.test.js`; run `npm --prefix backend test` and, with an isolated `MONGODB_TEST_URI`, `npm --prefix backend run test:integration`.
-
-### Online card payment demo
-
-Student **Fee Records** also provides **Pay Online (Demo)**. The simulated checkout displays the authenticated student's fee details and provides Success, Failure, and Cancel outcomes without collecting card credentials or contacting a payment provider. It always states: **DEMO PAYMENT — No real money will be charged.** All demo outcomes remain in `demofeetransactions` and never create fee receipts or change verified paid amounts, outstanding balances, payment status, or collected totals. Pending demos expire after 30 minutes and do not reserve real collection capacity. Existing legacy `Demo Card` receipts are retained for audit and excluded from accounting; no data migration is required. Repeated completion requests return the existing outcome.
-
-Admins can inspect and filter demo outcomes separately from cash and student-submitted receipts under **Online demo payment activity** in Fee Records. Wardens see demo transactions only for their assigned hostel/villa. API routes are `POST /api/student/fees/demo-transactions`, `POST /api/student/fees/demo-transactions/:transactionId/complete`, and the admin-only `GET /api/admin/fees/demo-transactions`. Student initiation accepts only an amount and requires an `Idempotency-Key` UUID; ownership, academic year, fee amount, allocation, balance, and role are checked by the backend.
-
-For manual verification, sign in as an approved student with an outstanding balance. In **Fee Records**, click **Pay Online (Demo)**, enter an amount, then click **Continue to Demo Checkout**. Choose **Simulate Success** and confirm the success notice and unchanged paid/outstanding totals after the page refreshes. Repeat with a new transaction and choose **Simulate Failure** or **Cancel Payment** to confirm the transaction is retained and the balance is unchanged. No real card details should be entered. To run the end-to-end MongoDB scenarios (including duplicate requests, replay, partial payment, failure, cancellation, concurrent requests, and role-scoped visibility), configure `MONGODB_TEST_URI` to an isolated test database and run `npm --prefix backend run test:integration`.
-
-## Hostel rules, notifications, and password security
-
-The public Contact Us page and Warden **Contact Hostel Office** use the shared university-wide contact card. The warden page keeps any configured hostel-specific contacts in a separate section; those optional details currently come from the existing browser-local settings rather than a persistent hostel-settings API.
-
-Hostel rules are stored in MongoDB. Administrators can manage all rules and their publication/scope; wardens can manage only rules they created for their assigned hostel and villa; students can read only published rules applicable to their allocation. Publishing a rule or changing an important published rule sends one notification per affected student and rule version. Relevant APIs are `GET/POST /api/hostel-rules`, `PATCH /api/hostel-rules/:id`, and `DELETE /api/hostel-rules/:id`.
-
-Notification history and read/cleared states are persisted per user. Clicking a notification opens its linked record where available; opening the dropdown alone does not mark notifications read. Clear is a confirmed, recipient-scoped soft clear. Core controls are `GET /api/notifications`, `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all`, and `DELETE /api/notifications/clear`. Notification links for payments include the payment record ID, including older academic-year payments.
-
-The login page's **Forgot Password?** flow accepts Student or Sub-Warden, a registration number, and matching new-password fields. `POST /api/auth/password-reset-requests` rate-limits requests and returns the same generic response whether an eligible account is found or not. The password is bcrypt-hashed before storage in a private `PasswordResetRequest` document and is never returned by the API. Only one request per user can be pending. Student and warden registration no longer asks for a recovery PIN.
-
-Administrators review requests in the dashboard's **Password Reset Requests** section. Before approving, independently verify the account holder and record the verification method; approval atomically saves the pending password hash, invalidates existing sessions, and clears the pending hash. Rejection also clears the pending hash without changing the account password. Admin-only APIs are `GET /api/admin/password-reset-requests` and `PATCH /api/admin/password-reset-requests/:id` with `decision` (`Approved` or `Rejected`) and a verification note. Audit records include the request, reviewer, and outcome; they do not include passwords or registration numbers.
-
-Admin account recovery remains separate and uses a provisioned recovery key. Generate a private random key (for example with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`) and set it as `ADMIN_RECOVERY_KEY` when running `npm --prefix backend run provision:admin`. For an existing administrator, provisioning with the same admin identifier updates only the stored key hash. The administrator key is bcrypt-hashed in MongoDB; store it securely and remove temporary environment copies after provisioning. Admin verification uses `POST /api/auth/admin-recovery/verify`.
-
-Recovery tokens use a unique `{ user: 1, purpose: 1 }` index with `partialFilterExpression: { consumedAt: null }`. Missing and explicit-null timestamps both mean unconsumed; dated timestamps mean consumed. The token hash stays unique and private. Reset requests explicitly check expiry; the separate `expiresAt` TTL index is background cleanup, not an authorization check. Expired unconsumed documents still participate in uniqueness until replaced or deleted.
-
-Before deploying this index change to an existing database, manually inspect the installed token indexes and check for duplicate user/purpose groups among documents matching `{ consumedAt: null }`, including expired tokens. Also check for duplicate token hashes and malformed legacy documents. Resolve any conflicts through a separately reviewed plan; this change includes no migration or automatic cleanup. If the matching index is absent, arrange its creation; if an index with the same name or key pattern has conflicting options, arrange an explicit reviewed replacement. Preserve the token-hash unique index, TTL index, and user/consumedAt lookup index. Mongoose may attempt index creation when the application connects, so complete this review before starting the updated application against an existing database. Do not run `syncIndexes()` as a deployment shortcut.
-
-The dedicated token regression test runs with `node --test backend/tests/passwordResetToken.integration.test.js`. It accepts only `MONGODB_TEST_URI`, overrides the database name with a random test-only name, creates real indexes, and cleans up only that generated database. It never loads `.env` or falls back to `MONGODB_URI`. Use a dedicated transaction-capable test deployment with permission to create test databases. Without that test URI, database assertions are skipped and remain unverified.
-
-To test student and warden recovery, submit a request with matching new-password fields, then sign in as an administrator and review it. Verify the generic response is the same for an unknown registration number, only the hash is stored and never returned, a duplicate pending request does not replace the first request, and the admin queue requires a verification note. Approve one request and reject another; verify the approved new password works, the old one fails, the previous session is invalidated, and a rejected password never becomes active. Also verify a second review is refused. Admin recovery still requires its separately provisioned key. Run the MongoDB integration tests with an isolated, transaction-capable `MONGODB_TEST_URI`; without it, the persistence workflow test is skipped. Existing user and allocation records are preserved.
-
-
-### Read-only room availability and explicit empty-database setup
-
-Room, contact, message, user-list, and dashboard GET requests no longer seed inventory, assign wardens, or repair occupancy. Startup still starts the API normally; an unprovisioned hostel returns HTTP 503 with `INVENTORY_NOT_PROVISIONED` from public room availability. Existing populated databases do not need reseeding or migration.
-
-Availability counts and bed labels are derived together from active allocations. Admin room responses retain their existing fields and add `storedOccupiedBeds`, `activeAllocationCount`, `occupancyIssues`, and `availabilityUncertain`. Ambiguous room references, missing/invalid allocation status, untyped allocations, invalid/duplicate beds, duplicate active students, and counters suggesting unidentified occupants prevent booking the affected rooms. An unresolved allocation can conservatively block its entire plausible hostel/villa scope. These diagnostics never rewrite counters or allocations. In an uncertain room, the response counts uncertain slots as unavailable (`occupiedBeds = capacity - availableBeds`) so existing frontend totals cannot advertise them as free; `activeAllocationCount` preserves the observed allocation count for Admin review. Public and warden responses preserve their existing shapes. Availability is advisory; approval and reconciliation recheck it inside the existing transactions and retain unique active-bed/student indexes. Allocation changes increment the stored counter; they do not repair historical drift. Student removal refuses an unsafe decrement with HTTP 409 and rolls back.
-
-For an explicitly authorized **new, empty, offline database only**, set `INVENTORY_PROVISION_URI` securely in the shell and run:
-
-```sh
-npm --prefix backend run provision:inventory -- --database=YOUR_NEW_EMPTY_DATABASE --confirm-empty-database
+```bash
+node --test backend/tests/passwordChange.integration.test.js
+node --test backend/tests/wardenRuleAuthorization.integration.test.js
 ```
 
-The command does not read `.env`, does not default to `MONGODB_URI`, and refuses databases containing existing application records. It creates the inventory collections/indexes and missing canonical records only. It never creates accounts, assigns existing wardens, or repairs allocations. Keep all application writers stopped until setup completes. A failed or partially completed setup requires operator inspection; do not use this command to repair or migrate an existing deployment. No public setup endpoint exists. Do not run the legacy hostel migration to resolve occupancy discrepancies.
+Integration tests create fixtures in randomized test databases and clean up those generated databases. The test account needs the corresponding database/collection permissions. Never provide production or shared-development credentials. Without `MONGODB_TEST_URI`, integration tests are skipped: real MongoDB transaction, concurrency, and persistence behavior must be reported as unverified rather than passed.
 
-Regression tests use no database unless `MONGODB_TEST_URI` is supplied. New inventory integration tests override its database with a randomized test name; real transaction/concurrency behavior remains unverified when those tests are skipped.
+## Security and Data Handling
+
+- Passwords use bcrypt; passwords and recovery-key hashes are excluded from normal user serialization.
+- Signed session cookies are HttpOnly and SameSite=Lax; production enables the Secure flag. Password changes and approved recovery increment the account token version.
+- JWT verification checks issuer, audience, role, account eligibility, and token version. Clearing the logout cookie is not a server-side denylist for previously copied JWTs.
+- Zod validation, login/recovery throttling, Helmet, and explicit CORS handling are implemented. These are not a substitute for a production security assessment.
+- Warden rule operations additionally validate the configured hostel/villa and hostel policy. That shared assignment guard is not yet applied uniformly to every other Warden operation.
+- Review CSRF protection, TLS/proxy configuration, remaining rate limits, backup/access policies, and session revocation before a real deployment.
+- Use synthetic screenshots and fixtures. Remove names, registration numbers, phone numbers, messages, cookies, and secrets before sharing images or logs.
+
+### Maintenance for Existing Databases
+
+These commands are **not normal installation steps**. Review the target, backup strategy, data, and installed indexes first; run only with separate operator authorization.
+
+| Command | Purpose and precautions |
+| --- | --- |
+| `npm --prefix backend run migrate:hostel-sections` | Legacy Male/Female section migration. Can drop the old villa-name-only unique index, create missing catalog records, and backfill eligible legacy data. Stop application writers and review mapping/backfill behavior before use; it is not an occupancy-repair command. |
+| `npm --prefix backend run backfill:annual-fees` | Upsert annual obligations for valid active allocations in the configured year. Preserves payment records and skips inconsistent references, but still writes obligation data. |
+
+The legacy migration can accept a private `HOSTEL_ASSIGNMENTS_FILE`. Review its source and mappings before use. Do not infer that every legacy account can be safely assigned a hostel merely from a label or gender; the migration also contains conditional backfill logic that must be reviewed for the target dataset.
+
+For recovery-token indexes, retain the unique token-hash index, expiry TTL index, and user/consumed-at lookup index. The intended unique user/purpose partial filter is `{ consumedAt: null }`, covering missing and explicit-null unconsumed timestamps. Expired unconsumed documents can still occupy that unique slot until replaced or deleted.
+
+Before installing an index on existing data, check duplicate user/purpose groups, duplicate token hashes, malformed documents, and conflicting installed index options. Mongoose may attempt index creation on connection, depending on configuration. Review this before starting against an existing database; do not use `syncIndexes()` as an unattended deployment shortcut. No automatic occupancy repair is provided.
+
+## Screenshots
+
+Screenshots are pending. Replace these placeholders with sanitized images of the actual application; the homepage hostel photographs are background assets, not UI screenshots.
+
+| View | Suggested screenshot placeholder |
+| --- | --- |
+| Public homepage and slideshow | `docs/screenshots/homepage.png` — to be added |
+| Mobile homepage | `docs/screenshots/homepage-mobile.png` — to be added |
+| Student dashboard and allocation | `docs/screenshots/student-dashboard.png` — to be added |
+| Sub-Warden dashboard | `docs/screenshots/warden-dashboard.png` — to be added |
+| Administrator registration review | `docs/screenshots/admin-registrations.png` — to be added |
+| Fee records and simulated checkout | `docs/screenshots/fee-records.png` — to be added |
+| Complaints and messages | `docs/screenshots/complaints-messages.png` — to be added |
+
+These are planned paths only; screenshot files are not included by this documentation update.
+
+## Live Website and Repository
+
+- **Live website:** `[Add the confirmed deployment URL here]`
+- **GitHub repository:** [yureshaavindi/seusl-smart-hostel-management-system](https://github.com/yureshaavindi/seusl-smart-hostel-management-system)
+
+The repository link comes from the configured Git remote. A live deployment URL has not been confirmed.
+
+## Future Improvements
+
+The following are proposals, not completed features:
+
+- Replace remaining browser-local reports, application demonstrations, settings, and student profile editing with scoped backend workflows.
+- Apply consistent assignment validation and account-aware abuse controls across remaining Warden and credential operations.
+- Add server-side session revocation and stronger recovery/identity-verification controls.
+- Introduce notification delivery retries and, if required, verified email or SMS delivery.
+- Add secure complaint attachment uploads with file validation and access controls.
+- Expand database integration coverage in CI against an isolated replica set.
+- Add automated mobile/browser accessibility and responsive-layout checks.
+- Integrate a real payment provider only as a separate, reviewed feature with verified callbacks and reconciliation; retain the simulated checkout as an explicitly labeled demo.
+
+## Developer Learning Outcomes
+
+This project demonstrates practical work with:
+
+- Building a role-based React interface and connecting it to an Express API.
+- Designing Mongoose models, relationships, unique indexes, and scoped queries.
+- Using transactions and conditional updates to protect concurrent workflows.
+- Separating stored counters, active allocations, and read-only discrepancy detection.
+- Implementing password hashing, JWT cookie sessions, recovery review, and token-version invalidation.
+- Modeling annual obligations, receipt verification, cash records, and isolated payment simulations.
+- Writing validation, authorization, rollback, and concurrency regression tests.
+- Maintaining responsive styling and reduced-motion behavior without additional animation libraries.
+- Documenting setup, operational limits, and the boundary between implemented and demonstration functionality.
