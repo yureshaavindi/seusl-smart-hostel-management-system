@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
 test('password visibility controls start hidden and have independent accessible targets', async () => {
-  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', logLevel: 'error' });
   try {
     const { default: PasswordInput } = await vite.ssrLoadModule('/src/PasswordInput.jsx');
     const markup = renderToStaticMarkup(React.createElement(React.Fragment, null,

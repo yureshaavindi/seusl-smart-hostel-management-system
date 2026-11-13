@@ -31,6 +31,7 @@ test('Admin review sends displayed version and clears verification after a stale
     return Response.json({ requests: [{ ...request, updatedAt: listCalls > 1 ? '2026-11-13T00:00:01.000Z' : request.updatedAt }] });
   };
   const vite = await createServer({
+    optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error',
     plugins: [{ name: 'review-test-hooks', enforce: 'pre', transform(source, id) {
       if (!id.endsWith('/src/AdminPasswordResetRequests.jsx')) return;

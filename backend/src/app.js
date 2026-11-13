@@ -4,6 +4,8 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { getDatabaseState } from './config/database.js';
+import { allowedFrontendOrigins } from './config/frontendOrigins.js';
+import { trustedProxyAddresses } from './config/trustedProxies.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import roomRoutes from './routes/rooms.js';
@@ -12,8 +14,6 @@ import contactRoutes from './routes/contact.js';
 import messageRoutes from './routes/messages.js';
 import announcementRoutes from './routes/announcements.js';
 import hostelRuleRoutes from './routes/hostelRules.js';
-
-const defaultOrigins = ['http://localhost:5173', 'http://localhost:5174'];
 
 export function sanitizeErrorStack(error, req) {
   let stack = typeof error?.stack === 'string' ? error.stack : '';
@@ -34,17 +34,15 @@ export function sanitizeErrorStack(error, req) {
 
 export function createApp() {
   const app = express();
-  const allowedOrigins = (process.env.FRONTEND_ORIGINS || defaultOrigins.join(','))
-    .split(',')
-    .map(origin => origin.trim())
-    .filter(Boolean);
+  app.set('trust proxy', trustedProxyAddresses(process.env.TRUST_PROXY_CIDRS));
+  const allowedOrigins = allowedFrontendOrigins(process.env.FRONTEND_ORIGINS, process.env.NODE_ENV === 'production');
 
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cors({
     origin(origin, callback) {
       // Requests without an Origin header include local health checks and server-to-server calls.
-      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      if (!origin || allowedOrigins.has(origin)) return callback(null, true);
       return callback(new Error('Origin is not allowed by CORS'));
     },
     credentials: true

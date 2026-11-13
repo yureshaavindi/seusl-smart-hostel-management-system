@@ -22,9 +22,13 @@ import { createLoginRateLimiter } from '../middleware/loginRateLimit.js';
 const router = Router();
 const roles = { Student: 'student', Warden: 'warden', Admin: 'admin', student: 'student', warden: 'warden', admin: 'admin' };
 const villaNames = ['Villa 1', 'Villa 2', 'Villa 3', 'Villa 4', 'Villa 5'];
-const passwordSchema = z.string().min(10).max(72).regex(/[a-z]/).regex(/[A-Z]/).regex(/[0-9]/);
-const recoveryPasswordSchema = z.string().min(8).max(72).refine(value => Buffer.byteLength(value, 'utf8') <= 72, 'Password must be at most 72 UTF-8 bytes.');
-const requestedPasswordSchema = z.string().min(8).max(72).refine(value => Buffer.byteLength(value, 'utf8') <= 72, 'Password must be at most 72 UTF-8 bytes.');
+// bcrypt truncates after 72 UTF-8 bytes, which can be fewer than 72 characters.
+// Apply this to new passwords only; retain legacy credential verification.
+const withinBcryptLimit = value => Buffer.byteLength(value, 'utf8') <= 72;
+const passwordLimitMessage = 'Password must be at most 72 UTF-8 bytes.';
+const passwordSchema = z.string().min(10).regex(/[a-z]/).regex(/[A-Z]/).regex(/[0-9]/).refine(withinBcryptLimit, passwordLimitMessage);
+const recoveryPasswordSchema = z.string().min(8).refine(withinBcryptLimit, passwordLimitMessage);
+const requestedPasswordSchema = z.string().min(8).refine(withinBcryptLimit, passwordLimitMessage);
 const commonRegistration = z.object({
   fullName: z.string().trim().min(2).max(120),
   registrationNumber: z.string().trim().min(4).max(80),
@@ -418,10 +422,7 @@ router.post('/admin-recovery/verify', passwordResetRequestLimiter, async (req, r
     }).select('+adminRecoveryKeyHash');
     const keyHash = admin?.adminRecoveryKeyHash || await dummyAdminRecoveryHashPromise;
     const keyMatches = await bcrypt.compare(parsed.data.recoveryKey, keyHash);
-    if (!admin || !admin.adminRecoveryKeyHash) {
-      return res.status(401).json({ success: false, message: 'Administrator identifier or recovery key is incorrect or not provisioned.' });
-    }
-    if (!keyMatches) {
+    if (!admin || !admin.adminRecoveryKeyHash || !keyMatches) {
       return res.status(401).json({ success: false, code: 'INVALID_RECOVERY_DETAILS', message: 'Administrator identifier or recovery key is incorrect.' });
     }
     const resetAuthorization = await issueAdminResetAuthorization(admin);

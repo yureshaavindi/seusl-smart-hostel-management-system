@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 test('public pages and demo dashboards render without a blank screen', async () => {
   globalThis.localStorage = { getItem: () => null, setItem: () => {} };
   globalThis.window = { location: { pathname: '/' }, history: { pushState() {} } };
-  const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+  const vite = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', logLevel: 'error' });
   try {
     const { default: App } = await vite.ssrLoadModule('/src/App.jsx');
     const routes = ['/', '/about', '/rooms', '/how-to-use', '/contact', '/emergency', '/register', '/register/student', '/register/warden', '/register/submitted', '/login', '/forgot-password', '/admin-recovery', '/reset-password', '/student/dashboard', '/student/applications', '/student/messages', '/warden/dashboard', '/warden/rooms', '/warden/messages', '/admin/dashboard', '/admin/registrations', '/admin/password-reset-requests'];

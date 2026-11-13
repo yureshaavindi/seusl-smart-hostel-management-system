@@ -75,6 +75,34 @@ test('successful password change retains bcrypt cost 12 and atomically revokes t
   assert.equal(f.sessions[0].ended, true);
 });
 
+for (const [label, password] of [
+  ['ASCII', 'Aa1' + 'a'.repeat(69)],
+  ['Unicode', 'Aa1' + '😀'.repeat(17) + 'a']
+]) {
+  test(`72-byte ${label} password change hashes the complete value and revokes the session`, async t => {
+    const f = await fixture(t);
+    assert.equal(Buffer.byteLength(password, 'utf8'), 72);
+    const response = await f.change({ password });
+    assert.equal(response.status, 200);
+    assert.equal(await bcrypt.compare(password, f.state.user.passwordHash), true);
+    assert.equal(await bcrypt.compare(password.slice(0, -1), f.state.user.passwordHash), false);
+    assert.deepEqual(f.rounds, [12]);
+    assert.equal(f.state.user.tokenVersion, 1);
+    assert.deepEqual(f.state.tokens, []);
+    assert.equal(response.cookiesCleared, 1);
+  });
+}
+
+test('legacy over-limit current passwords can still authenticate a change to a compliant password', async t => {
+  const f = await fixture(t);
+  const currentPassword = 'Aa1' + 'é'.repeat(35);
+  assert.equal(Buffer.byteLength(currentPassword, 'utf8'), 73);
+  f.state.user.passwordHash = await realHash(currentPassword, 4);
+  assert.equal((await f.change({ currentPassword })).status, 200);
+  assert.equal(await bcrypt.compare(newPassword, f.state.user.passwordHash), true);
+  assert.equal(f.state.user.tokenVersion, 1);
+});
+
 for (const [label, input] of [['incorrect current password', { currentPassword: 'WrongPassword1' }], ['unchanged password', { password: oldPassword }]]) {
   test(`${label} does not update credentials or revoke tokens`, async t => {
     const f = await fixture(t);
