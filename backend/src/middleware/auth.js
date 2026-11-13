@@ -1,5 +1,7 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import HostelVilla from '../models/HostelVilla.js';
+import { HOSTEL_TYPES, isHostelPolicyCompatible } from '../services/hostelSections.js';
 
 export async function requireAuth(req, res, next) {
   const token = req.cookies?.seusl_session;
@@ -26,4 +28,25 @@ export function requireRole(...roles) {
     }
     return next();
   };
+}
+
+// Use after requireAuth on villa-scoped operations. Admin/global scopes and
+// student visibility remain the responsibility of their existing route checks.
+export async function requireWardenAssignment(req, res, next) {
+  if (req.user?.role !== 'warden') return next();
+  const user = req.user;
+  const deny = () => res.status(403).json({
+    success: false, code: 'WARDEN_ASSIGNMENT_REQUIRED',
+    message: 'A valid assigned hostel and villa are required for this operation. Contact the administrator.'
+  });
+  if (user.status !== 'Approved' || !user.isActive || user.isRemoved ||
+      !HOSTEL_TYPES.includes(user.hostelType) || !['Villa 1', 'Villa 2', 'Villa 3', 'Villa 4', 'Villa 5'].includes(user.assignedVilla)) {
+    return deny();
+  }
+  try {
+    const villa = await HostelVilla.findOne({ hostelType: user.hostelType, name: user.assignedVilla })
+      .select('hostelType name genderCategory').lean();
+    if (villa?.name !== user.assignedVilla || !isHostelPolicyCompatible(villa, user.hostelType, user.gender)) return deny();
+    return next();
+  } catch (error) { return next(error); }
 }

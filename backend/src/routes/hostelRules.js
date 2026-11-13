@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireWardenAssignment } from '../middleware/auth.js';
 import Allocation from '../models/Allocation.js';
 import HostelRule from '../models/HostelRule.js';
 import PortalNotification from '../models/PortalNotification.js';
@@ -42,7 +42,7 @@ async function notifyAffectedStudents(rule, session) {
   })), { session, ordered: true });
 }
 
-router.get('/hostel-rules', requireAuth, async (req, res, next) => {
+router.get('/hostel-rules', requireAuth, requireWardenAssignment, async (req, res, next) => {
   try {
     let filter = {};
     if (req.user.role === 'student') {
@@ -54,9 +54,6 @@ router.get('/hostel-rules', requireAuth, async (req, res, next) => {
       if (!allocation) return res.json({ success: true, rules: [] });
       filter = { published: true, $or: [{ hostelType: null }, { hostelType: allocation.hostelType }], $and: [{ $or: [{ villa: null }, { villa: allocation.villa }] }] };
     } else if (req.user.role === 'warden') {
-      if (!req.user.hostelType || !req.user.assignedVilla) {
-        return res.status(409).json({ success: false, message: 'This warden account needs an assigned hostel and villa.' });
-      }
       filter = {
         $or: [
           { published: true, $and: [{ $or: [{ hostelType: null }, { hostelType: req.user.hostelType }] }, { $or: [{ villa: null }, { villa: req.user.assignedVilla }] }] },
@@ -72,12 +69,18 @@ router.get('/hostel-rules', requireAuth, async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-router.post('/hostel-rules', requireAuth, async (req, res, next) => {
+router.post('/hostel-rules', requireAuth, requireWardenAssignment, async (req, res, next) => {
   if (!['admin', 'warden'].includes(req.user.role)) return res.status(403).json({ success: false, message: 'You do not have permission to create hostel rules.' });
   const parsed = createRuleSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
   if (parsed.data.villa && !parsed.data.hostelType && req.user.role === 'admin') {
     return res.status(400).json({ success: false, message: 'Select a hostel before selecting a specific villa.' });
+  }
+  if (req.user.role === 'warden' && (
+    ('hostelType' in parsed.data && parsed.data.hostelType !== req.user.hostelType) ||
+    ('villa' in parsed.data && parsed.data.villa !== req.user.assignedVilla)
+  )) {
+    return res.status(403).json({ success: false, message: 'Wardens may create rules only for their assigned hostel and villa.' });
   }
   const fields = req.user.role === 'warden'
     ? {
@@ -102,7 +105,7 @@ router.post('/hostel-rules', requireAuth, async (req, res, next) => {
   finally { await session?.endSession(); }
 });
 
-router.patch('/hostel-rules/:id', requireAuth, async (req, res, next) => {
+router.patch('/hostel-rules/:id', requireAuth, requireWardenAssignment, async (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid hostel rule identifier.' });
   if (!['admin', 'warden'].includes(req.user.role)) return res.status(403).json({ success: false, message: 'You do not have permission to edit hostel rules.' });
   const parsed = updateRuleSchema.safeParse(req.body);
@@ -161,7 +164,7 @@ router.patch('/hostel-rules/:id', requireAuth, async (req, res, next) => {
   finally { await session?.endSession(); }
 });
 
-router.delete('/hostel-rules/:id', requireAuth, async (req, res, next) => {
+router.delete('/hostel-rules/:id', requireAuth, requireWardenAssignment, async (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid hostel rule identifier.' });
   if (!['admin', 'warden'].includes(req.user.role)) return res.status(403).json({ success: false, message: 'You do not have permission to delete hostel rules.' });
   try {
