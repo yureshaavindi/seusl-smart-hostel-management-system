@@ -483,8 +483,14 @@ router.post('/change-password', requireAuth, async (req, res, next) => {
   if (!parsed.success) return validationError(res, parsed.error);
   let session;
   try {
-    const user = await User.findById(req.user._id).select('+passwordHash +tokenVersion');
+    // Keep the exact persisted version (including a missing legacy field) for
+    // the conditional write; lean avoids applying a model default to it.
+    const user = await User.findById(req.user._id).select('+passwordHash +tokenVersion').lean();
     if (!user) return res.status(401).json({ success: false, message: 'Authentication required.' });
+    if (user.status !== 'Approved' || !user.isActive || user.isRemoved ||
+        (user.tokenVersion ?? 0) !== (req.user.tokenVersion ?? 0)) {
+      return res.status(409).json({ success: false, code: 'PASSWORD_CHANGE_CONFLICT', message: 'Account security state changed. Sign in again before changing your password.' });
+    }
     if (!await bcrypt.compare(parsed.data.currentPassword, user.passwordHash)) {
       return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
     }
@@ -494,12 +500,23 @@ router.post('/change-password', requireAuth, async (req, res, next) => {
     const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
     session = await mongoose.startSession();
     await session.withTransaction(async () => {
-      await User.updateOne({ _id: user._id }, { $set: { passwordHash }, $inc: { tokenVersion: 1 } }, { session });
+      const updated = await User.updateOne({
+        _id: user._id,
+        passwordHash: user.passwordHash,
+        tokenVersion: user.tokenVersion === undefined ? { $exists: false } : user.tokenVersion,
+        status: 'Approved', isActive: true, isRemoved: { $ne: true }
+      }, { $set: { passwordHash }, $inc: { tokenVersion: 1 } }, { session });
+      if (updated.modifiedCount !== 1) {
+        throw Object.assign(new Error('Account security state changed. Sign in again before changing your password.'), { code: 'PASSWORD_CHANGE_CONFLICT' });
+      }
       await PasswordResetToken.deleteMany({ user: user._id }, { session });
     });
     res.clearCookie('seusl_session', cookieOptions());
     return res.json({ success: true, message: 'Password changed. Sign in again with your new password.' });
-  } catch (error) { return next(error); }
+  } catch (error) {
+    if (error?.code === 'PASSWORD_CHANGE_CONFLICT') return res.status(409).json({ success: false, code: error.code, message: error.message });
+    return next(error);
+  }
   finally { await session?.endSession(); }
 });
 
