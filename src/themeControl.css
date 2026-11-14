@@ -1,0 +1,29 @@
+.theme-control{position:relative;flex-shrink:0;font:400 var(--text-control)/1.5 var(--font-body);color:var(--color-text)}
+.theme-control>summary{display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 9px;border:1px solid var(--color-border-strong);border-radius:7px;background:var(--color-surface);color:var(--color-text);cursor:pointer;list-style:none;white-space:nowrap}
+.theme-control>summary::-webkit-details-marker{display:none}
+.theme-control>summary:hover{background:var(--color-hover)}
+.theme-control>summary:focus-visible,.theme-option:focus-within{outline:2px solid var(--color-focus);outline-offset:3px}
+.theme-control-menu{position:absolute;z-index:60;right:0;top:calc(100% + 8px);width:min(14rem,calc(100vw - 24px));margin:0;padding:10px;border:1px solid var(--color-border-strong);border-radius:8px;background:var(--color-raised);box-shadow:0 8px 24px var(--color-shadow);color:var(--color-text)}
+.theme-control-menu legend{padding:0 4px;font-weight:600;background:var(--color-raised)}
+.theme-option{display:flex;align-items:center;gap:10px;min-height:40px;padding:7px;border-radius:4px;cursor:pointer;font-size:var(--text-control);color:var(--color-text)}
+.theme-option:hover{background:var(--color-hover)}
+.theme-option input{width:16px;height:16px;margin:0;accent-color:var(--color-accent)}
+.theme-option input:checked+span{font-weight:600;color:var(--color-link)}
+.theme-control-menu p{margin:8px 7px 2px;color:var(--color-text-muted);font-size:var(--text-caption);line-height:1.5}
+@media(max-width:1280px){
+  .public-header{flex-wrap:wrap}
+  .public-header nav{order:3;flex-basis:100%;overflow-x:auto;justify-content:flex-start;padding-block:5px}
+}
+@media(max-width:1100px){
+  .topbar .theme-control>summary{width:36px;padding:7px}
+  .topbar .theme-control-current,.topbar .theme-control-chevron{display:none}
+}
+@media(max-width:760px){
+  .theme-control>summary{width:36px;padding:7px}
+  .theme-control-current,.theme-control-chevron{display:none}
+  .public-header .public-brand{flex:1 1 calc(100% - 48px);max-width:calc(100% - 48px)}
+  .public-header>.theme-control{order:0}
+  .public-header nav{order:1;flex:1 1 0;min-width:0}
+  .public-header .public-actions{order:1;flex:0 0 auto;margin-left:0}
+  .top-actions{gap:10px;flex-shrink:0}
+}

@@ -16,7 +16,12 @@ test('public pages and demo dashboards render without a blank screen', async () 
       window.location.pathname = path;
       const html = renderToString(React.createElement(App));
       if (/^\/(student|warden|admin)(?:\/|$)/.test(path)) assert.match(html, /Checking your secure session/);
-      else assert.ok(html.length > 500, `${path} should render visible content`);
+      else {
+        assert.ok(html.length > 500, `${path} should render visible content`);
+        assert.match(html, /src="\/images\/seusl-hostels-logo\.png"/, `${path} uses the shared public brand`);
+        assert.match(html, /Smart Living, Simplified Management/);
+        assert.match(html, /Appearance: System Default/);
+      }
       htmlByRoute.set(path, html);
     }
     assert.match(htmlByRoute.get('/register'), /Who are you registering as\?/);
