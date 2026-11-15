@@ -5,6 +5,8 @@ import PublicRooms from './PublicRooms.jsx';
 import UniversityContactCard from './UniversityContactCard.jsx';
 import { AdminRecoveryPage, ForgotPasswordPage, ResetPasswordPage } from './PasswordRecovery.jsx';
 import PasswordInput from './PasswordInput.jsx';
+import HostelBrand from './HostelBrand.jsx';
+import ThemeControl from './ThemeControl.jsx';
 
 const nav = [['Home','/'],['About Us','/about'],['Available Rooms','/rooms'],['How to Use','/how-to-use'],['Contact Us','/contact'],['Emergency Help','/emergency']];
 const villas = [
@@ -16,7 +18,7 @@ const villas = [
 ];
 const fees = [['Villa 1–4','Four-person room','LKR 2,000 / room / year','LKR 500 / student / year'],['Villa 5','Double room','LKR 1,000 / room / year','LKR 500 / student / year'],['Villa 5','Single room','LKR 500 / room / year','LKR 500 / student / year']];
 
-function Header(){return <header className="public-header"><a className="public-brand" href="/"><span><Building2 size={23}/></span><b>SEUSL Hostels</b></a><nav aria-label="Public navigation">{nav.map(([label,path])=><a key={path} href={path}>{label}</a>)}</nav><div className="public-actions"><a className="public-login" href="/login">Login</a><a className="btn" href="/register">Register <ArrowRight size={15}/></a></div></header>}
+function Header(){return <header className="public-header"><a className="public-brand" href="/"><HostelBrand/></a><nav aria-label="Public navigation">{nav.map(([label,path])=><a key={path} href={path}>{label}</a>)}</nav><ThemeControl/><div className="public-actions"><a className="public-login" href="/login">Login</a><a className="btn" href="/register">Register <ArrowRight size={15}/></a></div></header>}
 function Footer() {
   return <footer className="public-footer">
     <div className="public-footer-inner">

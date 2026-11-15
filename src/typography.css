@@ -1,0 +1,55 @@
+:root {
+  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-heading: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --text-website: clamp(1.5rem, 1.2rem + 1vw, 1.75rem);
+  --text-page: clamp(1.375rem, 1.1rem + 0.8vw, 1.625rem);
+  --text-section: clamp(1.125rem, 1rem + 0.45vw, 1.25rem);
+  --text-subheading: clamp(1rem, 0.9rem + 0.35vw, 1.125rem);
+  --text-body: clamp(0.875rem, 0.8rem + 0.3vw, 1rem);
+  --text-control: 0.875rem;
+  --text-input: var(--text-control);
+  --text-caption: 0.75rem;
+  --text-stat: clamp(1.5rem, 1.25rem + 0.7vw, 1.75rem);
+  --text-brand: 1rem;
+  font-family: var(--font-body);
+  font-size: 100%;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+body { font-family: var(--font-body); font-size: var(--text-body); }
+h1, h2, h3, h4, h5, h6, .subheading, .settings-subtitle {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+h1, .page-heading h2, .top-left h1 { font-size: var(--text-page); font-weight: 600; }
+.public-hero h1 { font-size: var(--text-website); }
+h2, h3, .subheading { font-size: var(--text-section); }
+h4, h5, h6, .settings-subtitle { font-size: var(--text-subheading); }
+button, input, select, textarea { font-family: var(--font-body); line-height: 1.5; }
+button, .btn { font-size: var(--text-control); font-weight: 500; }
+input, select, textarea { font-size: var(--text-input); font-weight: 400; }
+table { font-family: var(--font-body); font-size: var(--text-control); line-height: 1.5; }
+th { font-weight: 500; }
+td { font-weight: 400; }
+small { font-size: var(--text-caption); line-height: 1.5; }
+.sidebar nav button, .public-header nav a, .public-actions a:not(.btn) {
+  font-family: var(--font-body); font-size: var(--text-control); font-weight: 500; line-height: 1.5;
+}
+.notification-item, .notification-item p, .notification-item b, .notification-item strong,
+.notification-popover-heading, .notification-actions button {
+  font-family: var(--font-body); font-size: var(--text-control); font-weight: 400; line-height: 1.5;
+}
+.notification-popover-heading b { font-weight: 500; }
+.topbar { height: auto; min-height: 88px; padding-block: 12px; }
+.top-left, .top-left > div { min-width: 0; }
+.top-left h1 { margin: 0; }
+.panel-heading { flex-wrap: wrap; gap: 12px; }
+.panel-heading > :is(h2, h3, div) { min-width: 0; max-width: 100%; }
+
+@media (max-width: 760px) {
+  /* Native mobile controls remain readable without Safari's small-input zoom. */
+  :root { --text-input: 1rem; }
+}

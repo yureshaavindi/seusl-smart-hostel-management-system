@@ -1,0 +1,91 @@
+:root {
+  color-scheme: light;
+  --color-page: #faf8f4;
+  --color-surface: #fffdfa;
+  --color-raised: #ffffff;
+  --color-sunken: #f4eee7;
+  --color-hover: #efe4d6;
+  --color-text: #332d28;
+  --color-text-secondary: #66574b;
+  --color-text-muted: #76685b;
+  --color-link: #704b35;
+  --color-border: #e4dcd1;
+  --color-border-strong: #bfa38a;
+  --color-primary: #76513c;
+  --color-primary-hover: #60432f;
+  --color-on-primary: #fff8ee;
+  --color-accent: #93683e;
+  --color-accent-soft: #f3e7d8;
+  --color-focus: #805d44;
+  --color-success-text: #37603e;
+  --color-success-bg: #e7f3e7;
+  --color-success-border: #bdd4bf;
+  --color-error-text: #a02d26;
+  --color-error-bg: #fbefec;
+  --color-error-border: #d9a39a;
+  --color-warning-text: #73541f;
+  --color-warning-bg: #fff1d7;
+  --color-warning-border: #e3c789;
+  --color-danger-button: #a14f3f;
+  --color-on-danger: #ffffff;
+  --color-overlay: rgba(24,17,12,.65);
+  --color-shadow: rgba(45,29,19,.14);
+  --surface-rgb: 255,253,250;
+  --accent-rgb: 166,124,82;
+  --color-footer: #392f28;
+  --color-footer-text: #f6eee5;
+  --color-footer-muted: #d0bfae;
+  --color-footer-border: rgba(246,238,229,.2);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-page: #191613;
+  --color-surface: #24201c;
+  --color-raised: #2d2722;
+  --color-sunken: #201b17;
+  --color-hover: #3a3027;
+  --color-text: #f5ece0;
+  --color-text-secondary: #e0cdb7;
+  --color-text-muted: #c0ad97;
+  --color-link: #e9c394;
+  --color-border: #544536;
+  --color-border-strong: #806b54;
+  --color-primary: #c69c72;
+  --color-primary-hover: #d6b28c;
+  --color-on-primary: #20160f;
+  --color-accent: #e3b878;
+  --color-accent-soft: #3b2e21;
+  --color-focus: #e3b878;
+  --color-success-text: #acd6ac;
+  --color-success-bg: #23382a;
+  --color-success-border: #45664d;
+  --color-error-text: #ffc0b5;
+  --color-error-bg: #442720;
+  --color-error-border: #916055;
+  --color-warning-text: #f3d694;
+  --color-warning-bg: #403323;
+  --color-warning-border: #87704b;
+  --color-danger-button: #e7a494;
+  --color-on-danger: #2b1712;
+  --color-overlay: rgba(8,6,4,.78);
+  --color-shadow: rgba(0,0,0,.4);
+  --surface-rgb: 36,32,28;
+  --accent-rgb: 227,184,120;
+  --color-footer: #15110e;
+  --color-footer-text: #f5ece0;
+  --color-footer-muted: #c0ad97;
+  --color-footer-border: #544536;
+}
+html,body{background:var(--color-page);color:var(--color-text)}
+input,select,textarea{color-scheme:inherit;caret-color:var(--color-text)}
+input::placeholder,textarea::placeholder{color:var(--color-text-muted);opacity:1}
+input[type="checkbox"],input[type="radio"]{accent-color:var(--color-accent)}
+select option{background:var(--color-raised);color:var(--color-text)}
+:is(a,button,input,select,textarea,summary):focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
+.public-hero :is(a,button):focus-visible,.hero :is(a,button):focus-visible{outline-color:#fff8ee}
+::selection{background:var(--color-accent);color:var(--color-on-primary)}
+.topbar{flex-wrap:wrap;gap:12px}
+.top-left{flex:1 1 15rem}
+.top-actions{flex:0 1 auto;min-width:0;max-width:100%;margin-left:auto}
+.user-chip,.user-chip>div{min-width:0}
+.user-chip>div:last-child{max-width:12rem;overflow-wrap:anywhere}
