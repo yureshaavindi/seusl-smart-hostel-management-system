@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, CheckCircle2, Mail, Search, Trash2 } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -32,7 +34,7 @@ export default function AdminContactMessages() {
       setMessages(result.messages || []);
       setPagination(result.pagination || { page: 1, totalPages: 0, total: 0 });
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setLoading(false);
     }
@@ -46,7 +48,7 @@ export default function AdminContactMessages() {
     if (loading || !targetId || !notificationId || handledNotification.current === notificationId ||
         !messages.some(item => item._id === targetId)) return;
     handledNotification.current = notificationId;
-    markNotificationRead(notificationId).catch(requestError => setError(requestError.message));
+    markNotificationRead(notificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [loading, messages, targetId, notificationId]);
 
   const updateStatus = async (item, nextStatus) => {
@@ -61,7 +63,7 @@ export default function AdminContactMessages() {
       setNotice(`Message marked ${nextStatus.toLowerCase()}.`);
       await load();
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSavingId('');
     }
@@ -77,7 +79,7 @@ export default function AdminContactMessages() {
       setNotice('Contact message deleted.');
       await load({ page: messages.length === 1 && pagination.page > 1 ? pagination.page - 1 : pagination.page });
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSavingId('');
     }
@@ -89,13 +91,13 @@ export default function AdminContactMessages() {
     {notice && <p role="status" className="api-message success">{notice}</p>}
     {targetId && !loading && messages.length === 0 && <p className="api-message" role="status">This contact message is no longer available or you do not have permission to access it.</p>}
     <section className="panel">
-      <form className="contact-admin-filters" onSubmit={event => { event.preventDefault(); void load({ page: 1 }); }}>
+      <ValidatedForm className="contact-admin-filters" onSubmit={event => { event.preventDefault(); void load({ page: 1 }); }}>
         <label className="search"><Search size={16}/><input aria-label="Search contact messages" placeholder="Search name, email, subject or message" value={search} onChange={event => setSearch(event.target.value)}/></label>
         <select aria-label="Filter contact messages by status" value={status} onChange={event => setStatus(event.target.value)}>
           <option value="">All statuses</option><option>New</option><option>Read</option><option>Resolved</option>
         </select>
         <button className="btn" type="submit" disabled={loading}>{loading ? 'Loading…' : 'Search messages'}</button>
-      </form>
+      </ValidatedForm>
       {loading ? <p className="empty">Loading contact messages…</p> : messages.length === 0 ? <p className="empty">No contact messages match these filters.</p> : <div className="contact-message-list">
         {messages.map(item => <article id={`contact-message-${item._id}`} className={`contact-message-card ${targetId === item._id ? 'complaint-target' : ''}`} key={item._id}>
           <div className="contact-message-head">

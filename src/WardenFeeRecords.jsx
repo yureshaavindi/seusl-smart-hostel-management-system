@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest } from './api/client.js';
 import { markNotificationRead } from './api/notifications.js';
@@ -36,7 +38,7 @@ export default function WardenFeeRecords() {
         idempotencyKey.current = '';
         await load(true);
       }
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -60,7 +62,7 @@ export default function WardenFeeRecords() {
     if (loading || !targetPaymentId || !targetNotificationId || handledNotification.current === targetNotificationId ||
         !payments.some(payment => payment._id === targetPaymentId)) return;
     handledNotification.current = targetNotificationId;
-    markNotificationRead(targetNotificationId).catch(requestError => setError(requestError.message));
+    markNotificationRead(targetNotificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [loading, data, targetPaymentId, targetNotificationId]);
 
   const recordCashPayment = async event => {
@@ -105,7 +107,7 @@ export default function WardenFeeRecords() {
         await load(true);
         setError('This request key was already used for a different payment. Records were refreshed; verify the balance and submit again.');
       } else {
-        setError(requestError.message);
+        setError(formErrorMessage(requestError));
       }
     } finally {
       savingRef.current = false;
@@ -121,7 +123,7 @@ export default function WardenFeeRecords() {
     {targetPaymentId && !loading && !payments.some(payment => payment._id === targetPaymentId) && <p className="api-message" role="status">This payment record is no longer available or was not received by your account.</p>}
     <section className="panel">
       <div className="panel-heading"><div><h3>Record cash payment</h3><p className="muted">Choose an assigned student. The payment is recorded as verified when saved.</p></div></div>
-      {!payableObligations.length ? <p className="empty">No assigned students have an outstanding annual fee balance available for cash collection.</p> : <form className="form-grid" onSubmit={recordCashPayment}>
+      {!payableObligations.length ? <p className="empty">No assigned students have an outstanding annual fee balance available for cash collection.</p> : <ValidatedForm className="form-grid" onSubmit={recordCashPayment}>
         <label className="field"><span>Student</span><select required value={selected?._id || ''} onChange={event => { setSelectedId(event.target.value); setAmount(''); }}><option value="" disabled>Select a student</option>{payableObligations.map(item => <option key={item._id} value={item._id}>{item.student?.fullName} · {item.registrationNumber}</option>)}</select></label>
         <div className="field"><span>Available to collect</span><strong>{lkr(selected?.collectibleAmount)}</strong></div>
         <label className="field"><span>Cash amount (LKR)</span><input type="number" min="1" max={selected?.collectibleAmount || 0} step="1" required value={amount} onChange={event => setAmount(event.target.value)}/></label>
@@ -129,7 +131,7 @@ export default function WardenFeeRecords() {
         <label className="field"><span>Notes (optional)</span><input maxLength="500" value={notes} onChange={event => setNotes(event.target.value)} placeholder="Optional payment notes"/></label>
         <p className="muted">A unique receipt number will be generated automatically.</p>
         <button className="btn" type="submit" disabled={saving || !selected}>{saving ? 'Recording…' : 'Record verified cash payment'}</button>
-      </form>}
+      </ValidatedForm>}
     </section>
     <section className="stats">
       <div className="stat"><span>Students in assigned villa</span><strong>{obligations.length}</strong></div>

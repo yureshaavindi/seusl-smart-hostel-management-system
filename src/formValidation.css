@@ -1,0 +1,10 @@
+.field-error{display:flex!important;align-items:flex-start;gap:6px;margin-top:5px;color:var(--color-error-text);font:400 var(--text-control)/1.5 var(--font-body);white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.field-error svg{flex:0 0 14px;margin-top:3px}
+.field-error>span{min-width:0}
+form :is(input,select,textarea)[aria-invalid="true"]{border-color:var(--color-error-border);box-shadow:0 0 0 1px var(--color-error-border)}
+form :is(input,select,textarea)[aria-invalid="true"]:focus-visible{outline:2px solid var(--color-error-text);outline-offset:2px}
+form :is(input,select,textarea),[data-form-error]{scroll-margin-block:120px}
+[data-form-error]{overflow-wrap:anywhere}
+[data-form-error]:focus{outline:2px solid var(--color-error-text);outline-offset:3px}
+.native-field-error{display:block;flex-basis:100%;width:100%;grid-column:1/-1}
+@media(max-width:760px){form .field{min-width:0}form .form-grid{grid-template-columns:minmax(0,1fr)}.field-error{font-size:var(--text-control)}}

@@ -26,7 +26,7 @@ test('authentication requests keep relative API URLs and include session cookies
   }
 });
 
-test('server errors expose the safe request reference for support', async () => {
+test('server errors hide references in user-facing messages and retain support metadata', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({
     success: false,
@@ -37,7 +37,7 @@ test('server errors expose the safe request reference for support', async () => 
     await assert.rejects(apiRequest('/student/fees'), error => {
       assert.equal(error.status, 500);
       assert.equal(error.requestId, 'safe-reference-123');
-      assert.equal(error.message, 'The server could not complete this request. Reference: safe-reference-123');
+      assert.equal(error.message, 'Something went wrong. Please try again.');
       return true;
     });
 
@@ -55,7 +55,7 @@ test('server errors expose the safe request reference for support', async () => 
         await assert.rejects(apiRequest('/auth/login', { method: 'POST', body: {} }), error => {
           assert.equal(error.status, 429);
           assert.equal(error.retryAfterSeconds, 120);
-          assert.match(error.message, /Too many login attempts/);
+          assert.match(error.message, /Too many attempts/);
           return true;
         });
       } finally {

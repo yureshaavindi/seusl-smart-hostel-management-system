@@ -1,3 +1,4 @@
+import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api/client.js';
 import { markNotificationRead } from './api/notifications.js';
@@ -16,7 +17,7 @@ export default function WardenApplications() {
     let active = true;
     apiRequest('/warden/students')
       .then(result => { if (active) setRegistrations(result.pendingRegistrations || []); })
-      .catch(requestError => { if (active) setError(requestError.message); })
+      .catch(requestError => { if (active) setError(formErrorMessage(requestError)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
@@ -28,7 +29,7 @@ export default function WardenApplications() {
         requestAnimationFrame(() => document.getElementById(`application-${targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
         if (notificationId && handledNotification.current !== notificationId) {
           handledNotification.current = notificationId;
-          markNotificationRead(notificationId).catch(requestError => setError(requestError.message));
+          markNotificationRead(notificationId).catch(requestError => setError(formErrorMessage(requestError)));
         }
       }
     }

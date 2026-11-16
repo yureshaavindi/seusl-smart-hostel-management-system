@@ -1,3 +1,4 @@
+import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock3, XCircle } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -25,7 +26,7 @@ export default function AdminPasswordResetRequests() {
       const result = await apiRequest('/admin/password-reset-requests');
       setRequests(result.requests || []);
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setLoading(false);
     }
@@ -42,7 +43,7 @@ export default function AdminPasswordResetRequests() {
     setUnavailableTarget(false);
     handledNotification.current = targetKey;
     requestAnimationFrame(() => document.getElementById(`password-reset-request-${targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-    if (notificationId) markNotificationRead(notificationId).catch(requestError => setError(requestError.message));
+    if (notificationId) markNotificationRead(notificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [targetId, targetKey, notificationId, loading, error, requests]);
 
   const review = async (item, decision) => {
@@ -68,7 +69,7 @@ export default function AdminPasswordResetRequests() {
         setNotes(current => ({ ...current, [item._id]: '' }));
         await load();
       }
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSavingId('');
     }

@@ -1,3 +1,4 @@
+import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Save } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -9,7 +10,7 @@ const sections = [
 
 export default function AdminHostelConfiguration() {
   const [hostels, setHostels] = useState([]), [error, setError] = useState(''), [notice, setNotice] = useState(''), [saving, setSaving] = useState('');
-  const load = () => apiRequest('/admin/hostels').then(data => setHostels(data.hostels || [])).catch(e => setError(e.message));
+  const load = () => apiRequest('/admin/hostels').then(data => setHostels(data.hostels || [])).catch(e => setError(formErrorMessage(e)));
   useEffect(() => { void load(); }, []);
   const save = async hostel => {
     const key = `${hostel.hostelType}:${hostel.name}`;
@@ -20,7 +21,7 @@ export default function AdminHostelConfiguration() {
       });
       setHostels(items => items.map(item => item.hostelType === result.hostel.hostelType && item.name === result.hostel.name ? result.hostel : item));
       setNotice(`${sections.find(section => section.type === hostel.hostelType)?.title} · ${hostel.name} configuration saved.`);
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(formErrorMessage(e)); }
     finally { setSaving(''); }
   };
   return <section className="panel">
