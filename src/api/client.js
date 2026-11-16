@@ -1,11 +1,15 @@
+import { NETWORK_ERROR, SERVER_ERROR, safeApiMessage, serverFieldErrors } from '../formErrors.js';
+
 export class ApiError extends Error {
-  constructor(message, { status, code, requestId, retryAfterSeconds } = {}) {
+  constructor(message, { status, code, requestId, retryAfterSeconds, fieldErrors, issues } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.requestId = requestId;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.fieldErrors = fieldErrors;
+    this.issues = issues;
   }
 }
 
@@ -26,19 +30,26 @@ export async function apiRequest(path, options = {}) {
       credentials: 'include'
     });
   } catch {
-    throw new ApiError('The server could not be reached. Try again shortly.');
+    throw new ApiError(NETWORK_ERROR, { code: 'NETWORK_ERROR' });
   }
 
-  const data = await response.json().catch(() => ({}));
+  let data;
+  try { data = await response.json(); } catch { data = null; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    if (response.ok) throw new ApiError(SERVER_ERROR, { status: response.status });
+    data = {};
+  }
   if (!response.ok) {
-    const message = response.status >= 500 && data.requestId
-      ? `The server could not complete this request. Reference: ${data.requestId}`
-      : data.message || 'The request could not be completed.';
+    const message = safeApiMessage(response.status, data.message, data.code);
+    if (import.meta.env?.DEV) console.warn('API request failed', { status: response.status, requestId: typeof data.requestId === 'string' ? data.requestId.slice(0, 100) : undefined });
+    const fields = serverFieldErrors({ ...data, status: response.status });
     const headerRetryAfter = Number(response.headers.get('Retry-After'));
     const bodyRetryAfter = Number(data.retryAfterSeconds);
     throw new ApiError(message, {
       status: response.status,
       code: data.code,
+      fieldErrors: fields,
+      issues: undefined,
       requestId: data.requestId,
       retryAfterSeconds: Number.isFinite(headerRetryAfter) && headerRetryAfter > 0
         ? headerRetryAfter

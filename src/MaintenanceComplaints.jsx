@@ -1,3 +1,4 @@
+import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api/client.js';
 import { markNotificationRead } from './api/notifications.js';
@@ -37,7 +38,7 @@ export default function MaintenanceComplaints({ role }) {
       const result = await apiRequest(`/${isWarden ? 'warden' : 'admin'}/complaints?${params}`);
       if (sequence === loadSequence.current) setData(result);
     } catch (requestError) {
-      if (sequence === loadSequence.current) setError(requestError.message);
+      if (sequence === loadSequence.current) setError(formErrorMessage(requestError));
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
@@ -57,7 +58,7 @@ export default function MaintenanceComplaints({ role }) {
     if (!targetComplaintId || !targetNotificationId || loading || error || handledNotification.current === targetNotificationId) return;
     if (!complaints.some(item => item._id === targetComplaintId)) return;
     handledNotification.current = targetNotificationId;
-    markNotificationRead(targetNotificationId).catch(requestError => setError(requestError.message));
+    markNotificationRead(targetNotificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [complaints, error, loading, targetComplaintId, targetNotificationId]);
 
   useEffect(() => {
@@ -94,7 +95,7 @@ export default function MaintenanceComplaints({ role }) {
       setNotice(`Complaint #${complaint._id.slice(-6)} updated.`);
       await load();
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     }
   };
 

@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api/client.js';
 import { markNotificationRead } from './api/notifications.js';
@@ -26,7 +28,7 @@ export default function AdminFeeRecords() {
       setData(await apiRequest(`/admin/fees${query.size ? `?${query}` : ''}`));
       setError('');
     }
-    catch (requestError) { setError(requestError.message); }
+    catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { if (!quiet) setLoading(false); }
   };
   const loadDemoTransactions = async (filters = demoFilters, page = 1) => {
@@ -39,7 +41,7 @@ export default function AdminFeeRecords() {
       setDemoPage(result.pagination?.page || page);
       setDemoTotalPages(result.pagination?.totalPages || 0);
       setError('');
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setDemoLoading(false); }
   };
   useEffect(() => { void load(); void loadDemoTransactions(); const timer = setInterval(() => void load(true), 15000); return () => clearInterval(timer); }, []);
@@ -47,7 +49,7 @@ export default function AdminFeeRecords() {
     if (loading || !targetPaymentId || !targetNotificationId || handledNotification.current === targetNotificationId ||
         !nonDemoPayments.some(payment => payment._id === targetPaymentId)) return;
     handledNotification.current = targetNotificationId;
-    markNotificationRead(targetNotificationId).catch(requestError => setError(requestError.message));
+    markNotificationRead(targetNotificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [loading, data, targetPaymentId, targetNotificationId]);
   useEffect(() => {
     if (!loading && targetPaymentId && nonDemoPayments.some(payment => payment._id === targetPaymentId)) {
@@ -58,7 +60,7 @@ export default function AdminFeeRecords() {
   const review = async (payment, status) => {
     setSaving(payment._id); setError('');
     try { await apiRequest(`/admin/fees/payments/${payment._id}/review`, { method: 'PATCH', body: { status } }); await load(true); }
-    catch (requestError) { setError(requestError.message); }
+    catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setSaving(''); }
   };
 
@@ -73,16 +75,16 @@ export default function AdminFeeRecords() {
       <div className="stat"><span>Students in current result</span><strong>{data?.obligations?.length || 0}</strong></div>
     </section>
     <section className="panel"><div className="panel-heading"><div><h3>Student annual obligations</h3><p className="muted">One obligation per student and academic year. Room reassignment updates its room snapshot while retaining payment history.</p></div></div>
-      <form className="toolbar" onSubmit={event => { event.preventDefault(); void load(false, feeFilters); }}>
+      <ValidatedForm className="toolbar" onSubmit={event => { event.preventDefault(); void load(false, feeFilters); }}>
         <select aria-label="Filter fees by hostel" value={feeFilters.hostelType} onChange={event => setFeeFilters(current => ({ ...current, hostelType: event.target.value }))}><option value="">All hostels</option><option value="male">Male Hostel</option><option value="female">Female Hostel</option></select>
         <select aria-label="Filter fees by villa" value={feeFilters.villa} onChange={event => setFeeFilters(current => ({ ...current, villa: event.target.value }))}><option value="">All villas</option>{[1, 2, 3, 4, 5].map(number => <option key={number}>Villa {number}</option>)}</select>
         <select aria-label="Filter fees by payment status" value={feeFilters.paymentStatus} onChange={event => setFeeFilters(current => ({ ...current, paymentStatus: event.target.value }))}><option value="">All payment statuses</option>{['Unpaid', 'Partially Paid', 'Paid', 'Cancelled'].map(status => <option key={status}>{status}</option>)}</select>
         <button className="btn" type="submit" disabled={loading}>{loading ? 'Filtering…' : 'Filter fee records'}</button>
-      </form>
+      </ValidatedForm>
       {!data?.obligations?.length ? <p className="empty">No annual obligations are recorded for this academic year.</p> : <div className="table-scroll"><table><thead><tr><th>Student</th><th>Registration</th><th>Hostel / villa / room</th><th>Annual room fee</th><th>Capacity</th><th>Student contribution</th><th>Verified paid</th><th>Outstanding</th><th>Status</th></tr></thead><tbody>{data.obligations.map(item => <tr key={item._id}><td>{item.student?.fullName || '—'}</td><td>{item.registrationNumber}</td><td>{item.hostelType === 'male' ? 'Male' : 'Female'} · {item.villa} · {item.roomId}</td><td>{lkr(item.annualRoomFee)}</td><td>{item.standardCapacity}</td><td>{lkr(item.annualStudentFee)}</td><td>{lkr(item.verifiedPaidAmount)}</td><td>{lkr(item.outstandingAmount)}</td><td>{item.paymentStatus}</td></tr>)}</tbody></table></div>}
     </section>
     <section className="panel"><div className="panel-heading"><div><span className="demo-label">DEMO TRANSACTIONS · SIMULATED ONLY</span><h3>Online demo payment activity</h3><p className="muted">Demo outcomes do not affect collected totals or outstanding balances. Student-submitted receipts and warden cash payments appear below.</p></div></div>
-      <form className="toolbar demo-filters" onSubmit={event => { event.preventDefault(); setDemoPage(1); void loadDemoTransactions(demoFilters, 1); }}>
+      <ValidatedForm className="toolbar demo-filters" onSubmit={event => { event.preventDefault(); setDemoPage(1); void loadDemoTransactions(demoFilters, 1); }}>
         <select aria-label="Filter demo transactions by hostel" value={demoFilters.hostelType} onChange={event => setDemoFilters(current => ({ ...current, hostelType: event.target.value }))}><option value="">All hostels</option><option value="male">Male Hostel</option><option value="female">Female Hostel</option></select>
         <select aria-label="Filter demo transactions by villa" value={demoFilters.villa} onChange={event => setDemoFilters(current => ({ ...current, villa: event.target.value }))}><option value="">All villas</option>{[1, 2, 3, 4, 5].map(number => <option key={number}>Villa {number}</option>)}</select>
         <input aria-label="Filter demo transactions by student registration" placeholder="Student registration" value={demoFilters.student} onChange={event => setDemoFilters(current => ({ ...current, student: event.target.value }))}/>
@@ -90,7 +92,7 @@ export default function AdminFeeRecords() {
         <label className="field"><span>From</span><input aria-label="Demo transactions from date" type="date" value={demoFilters.from} onChange={event => setDemoFilters(current => ({ ...current, from: event.target.value }))}/></label>
         <label className="field"><span>To</span><input aria-label="Demo transactions to date" type="date" value={demoFilters.to} onChange={event => setDemoFilters(current => ({ ...current, to: event.target.value }))}/></label>
         <button className="btn" type="submit" disabled={demoLoading}>{demoLoading ? 'Filtering…' : 'Filter transactions'}</button>
-      </form>
+      </ValidatedForm>
       {!demoTransactions.length ? <p className="empty">{demoLoading ? 'Loading demo transactions…' : 'No demo transactions match the selected filters.'}</p> : <><div className="table-scroll"><table><thead><tr><th>Student</th><th>Registration</th><th>Hostel / villa</th><th>Academic year</th><th>Transaction ID</th><th>Amount</th><th>Method</th><th>Status</th><th>Created</th><th>Completed</th></tr></thead><tbody>{demoTransactions.map(transaction => <tr key={transaction.transactionId}><td>{transaction.student?.fullName || '—'}</td><td>{transaction.registrationNumber}</td><td>{transaction.hostelType === 'male' ? 'Male' : 'Female'} · {transaction.villa}</td><td>{transaction.academicYear}</td><td>{transaction.transactionId}</td><td>{lkr(transaction.amount)}</td><td>DEMO · Demo Card</td><td>{transaction.status}</td><td>{new Date(transaction.createdAt).toLocaleString()}</td><td>{transaction.completedAt ? new Date(transaction.completedAt).toLocaleString() : '—'}</td></tr>)}</tbody></table></div>
         {demoTotalPages > 1 && <div className="pagination"><span>Page {demoPage} of {demoTotalPages}</span><div className="actions"><button className="btn outline tiny" type="button" disabled={demoLoading || demoPage <= 1} onClick={() => void loadDemoTransactions(demoFilters, demoPage - 1)}>Previous</button><button className="btn outline tiny" type="button" disabled={demoLoading || demoPage >= demoTotalPages} onClick={() => void loadDemoTransactions(demoFilters, demoPage + 1)}>Next</button></div></div>}
       </>}

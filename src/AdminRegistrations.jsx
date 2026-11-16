@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -28,7 +30,7 @@ export default function AdminRegistrations() {
       if (hostelType !== 'all') params.set('hostelType', hostelType);
       const data = await apiRequest(`/admin/registrations?${params}`);
       setRows(data.registrations || []);
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(formErrorMessage(e)); }
     finally { if (!quiet) setLoading(false); }
   };
   useEffect(() => { void load(); const timer = setInterval(() => void load(true), 15000); return () => clearInterval(timer); }, [status, role, hostelType, search]);
@@ -36,7 +38,7 @@ export default function AdminRegistrations() {
     if (!loading && targetId && rows.some(row => row._id === targetId)) requestAnimationFrame(() => document.getElementById(`registration-${targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
     if (loading || error || !targetId || !notificationId || handledNotification.current === notificationId || !rows.some(row => row._id === targetId)) return;
     handledNotification.current = notificationId;
-    markNotificationRead(notificationId).catch(requestError => setError(requestError.message));
+    markNotificationRead(notificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [loading, rows, targetId, notificationId, error]);
 
   const review = async (row, nextStatus) => {
@@ -45,7 +47,7 @@ export default function AdminRegistrations() {
       const result = await apiRequest(`/admin/registrations/${row._id}/review`, { method: 'PATCH', body: { status: nextStatus } });
       setNotice(result.allocation ? `${row.fullName} approved and allocated to ${result.allocation.villa}, ${result.allocation.roomId}, bed ${result.allocation.bedNumber}.` : `${row.fullName} was ${nextStatus.toLowerCase()}.`);
       await load();
-    } catch (e) { await load(); setError(e.message); setRoomPreferenceLink(e.code === 'ROOM_REVIEW_REQUIRED' || e.code === 'ROOM_UNAVAILABLE'); }
+    } catch (e) { await load(); setError(formErrorMessage(e)); setRoomPreferenceLink(e.code === 'ROOM_REVIEW_REQUIRED' || e.code === 'ROOM_UNAVAILABLE'); }
     finally { setSaving(''); }
   };
 
@@ -58,7 +60,7 @@ export default function AdminRegistrations() {
       setRole('student');
       setHostelType(row.hostelType || 'all');
       await load();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(formErrorMessage(e)); }
     finally { setSaving(''); }
   };
 
@@ -68,7 +70,7 @@ export default function AdminRegistrations() {
       <select value={status} onChange={e=>setStatus(e.target.value)} aria-label="Filter by approval status"><option>Pending Approval</option><option>Approved</option><option>Rejected</option><option>Suspended</option><option value="all">All statuses</option></select>
       <select value={role} onChange={e=>setRole(e.target.value)} aria-label="Filter by role"><option value="all">Students and wardens</option><option value="student">Students</option><option value="warden">Sub-Wardens</option></select>
       <select value={hostelType} onChange={e=>setHostelType(e.target.value)} aria-label="Filter by hostel"><option value="all">All Hostels</option><option value="male">Male Hostel</option><option value="female">Female Hostel</option></select>
-      <form className="search" onSubmit={e=>{e.preventDefault();setSearch(query.trim())}}><Search size={16}/><input placeholder="Search name or registration number" value={query} onChange={e=>setQuery(e.target.value)}/><button className="link" type="submit">Search</button></form>
+      <ValidatedForm className="search" onSubmit={e=>{e.preventDefault();setSearch(query.trim())}}><Search size={16}/><input placeholder="Search name or registration number" value={query} onChange={e=>setQuery(e.target.value)}/><button className="link" type="submit">Search</button></ValidatedForm>
     </div>
     {error&&<p className="api-message error" role="alert">{error}{roomPreferenceLink&&<> The student can securely update their pending room preference at <a href="/registration-preference">the room preference page</a>.</>}</p>}{notice&&<p className="api-message success" role="status">{notice}</p>}
     {targetId&&!loading&&rows.length===0&&<p className="api-message" role="status">This registration is no longer available or you do not have permission to access it.</p>}

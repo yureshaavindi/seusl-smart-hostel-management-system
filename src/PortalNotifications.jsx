@@ -1,3 +1,4 @@
+import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -24,7 +25,7 @@ export default function PortalNotifications({ role }) {
           setError('');
         }
       } catch (requestError) {
-        if (active && sequence === requestSequence) setError(requestError.message);
+        if (active && sequence === requestSequence) setError(formErrorMessage(requestError));
       }
     };
     void load();
@@ -45,7 +46,7 @@ export default function PortalNotifications({ role }) {
       setUnreadCount(0);
       window.dispatchEvent(new Event('portal-notifications-refresh'));
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     }
   };
 
@@ -60,7 +61,7 @@ export default function PortalNotifications({ role }) {
       setNotice('Your notifications were cleared.');
       window.dispatchEvent(new Event('portal-notifications-refresh'));
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     }
   };
 
@@ -78,7 +79,7 @@ export default function PortalNotifications({ role }) {
       setOpen(false);
       window.location.assign(href);
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     }
   };
 

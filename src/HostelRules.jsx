@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -26,7 +28,7 @@ export default function HostelRules({ role, user }) {
     try {
       const { rules: rows } = await apiRequest('/hostel-rules');
       setRules(rows);
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
@@ -43,7 +45,7 @@ export default function HostelRules({ role, user }) {
     if (loading || !targetId || !notificationId || handledNotification.current === notificationId ||
         !rules.some(rule => rule._id === targetId)) return;
     handledNotification.current = notificationId;
-    markNotificationRead(notificationId).catch(requestError => setError(requestError.message));
+    markNotificationRead(notificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [loading, rules, targetId, notificationId]);
 
   const startCreate = () => {
@@ -69,7 +71,7 @@ export default function HostelRules({ role, user }) {
       await load();
       window.dispatchEvent(new Event('portal-notifications-refresh'));
       setNotice(editingId ? 'Hostel rule updated.' : 'Hostel rule added.');
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setSaving(false); }
   };
   const remove = async rule => {
@@ -81,7 +83,7 @@ export default function HostelRules({ role, user }) {
       window.dispatchEvent(new Event('portal-notifications-refresh'));
       setNotice('Hostel rule deleted.');
       if (editingId === rule._id) setShowForm(false);
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(formErrorMessage(requestError)); }
   };
 
   return <section className="panel hostel-rules-page">
@@ -89,7 +91,7 @@ export default function HostelRules({ role, user }) {
     {error && <p className="api-message error" role="alert">{error}</p>}
     {notice && <p className="api-message success" role="status">{notice}</p>}
     {targetId && !loading && !rules.some(rule => rule._id === targetId) && <p className="api-message" role="status">This hostel rule is no longer available or is not applicable to your account.</p>}
-    {showForm && <form className="panel hostel-rule-form" onSubmit={save}>
+    {showForm && <ValidatedForm className="panel hostel-rule-form" onSubmit={save}>
       <h4>{editingId ? 'Edit hostel rule' : 'Add hostel rule'}</h4>
       <div className="form-grid">
         <label>Rule title<input required minLength="3" maxLength="150" value={form.title} onChange={event => setForm(current => ({ ...current, title: event.target.value }))}/></label>
@@ -103,7 +105,7 @@ export default function HostelRules({ role, user }) {
         </>}
       </div>
       <div className="actions"><button className="btn" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save rule'}</button><button className="btn light" type="button" disabled={saving} onClick={() => { setShowForm(false); setEditingId(''); }}>Cancel</button></div>
-    </form>}
+    </ValidatedForm>}
     {loading ? <p className="empty">Loading hostel rules…</p> : !rules.length ? <p className="empty">No applicable hostel rules are available.</p> : <div className="hostel-rule-list">{rules.map(rule => {
       const ownerId = String(rule.createdBy?._id || rule.createdBy);
       const owns = ownerId === String(user?.id || user?._id);

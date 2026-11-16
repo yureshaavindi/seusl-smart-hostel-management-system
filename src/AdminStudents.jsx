@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -19,7 +21,7 @@ export default function AdminStudents({ preset = {} }) {
     const params = new URLSearchParams({ role, status, page: String(page), limit: '25', search });
     if (hostelType !== 'all') params.set('hostelType', hostelType);
     try { setData(await apiRequest(`/admin/users?${params}`)); }
-    catch (e) { setError(e.message); }
+    catch (e) { setError(formErrorMessage(e)); }
     finally { if (!quiet) setLoading(false); }
   };
   useEffect(() => { void load(); const timer = setInterval(() => void load(true), 15000); return () => clearInterval(timer); }, [role, status, hostelType, page, search]);
@@ -32,7 +34,7 @@ export default function AdminStudents({ preset = {} }) {
       const result = await apiRequest(`/admin/students/${user._id}/remove`, { method: 'PATCH', body: {} });
       setNotice(`${user.fullName} was removed. The dashboard and room occupancy will reflect the change from MongoDB.`);
       await load();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(formErrorMessage(e)); }
     finally { setRemoving(''); }
   };
 
@@ -52,7 +54,7 @@ export default function AdminStudents({ preset = {} }) {
       setNotice(`${user.fullName}'s assignment, room ${result.warden.roomNumber}, and public contact settings were updated.`);
       setWardenEdits(current => { const next = { ...current }; delete next[user._id]; return next; });
       await load(true);
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setSavingWarden(''); }
   };
 
@@ -63,7 +65,7 @@ export default function AdminStudents({ preset = {} }) {
       <select aria-label="Account role" value={role} onChange={event => { setRole(event.target.value); setPage(1); }}><option value="student">Students</option><option value="warden">Sub-Wardens</option></select>
       <select aria-label="Account status" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="all">All active records</option><option>Pending Approval</option><option>Approved</option><option>Rejected</option><option>Suspended</option><option>Removed</option></select>
       <select aria-label="Hostel section" value={hostelType} onChange={event => { setHostelType(event.target.value); setPage(1); }}><option value="all">All Hostels</option><option value="male">Male Hostel</option><option value="female">Female Hostel</option></select>
-      <form className="search" onSubmit={event => { event.preventDefault(); setPage(1); setSearch(searchValue.trim()); }}><Search size={16}/><input aria-label="Search people" placeholder="Search name or registration" value={searchValue} onChange={event => setSearchValue(event.target.value)}/><button className="link" type="submit">Search</button></form>
+      <ValidatedForm className="search" onSubmit={event => { event.preventDefault(); setPage(1); setSearch(searchValue.trim()); }}><Search size={16}/><input aria-label="Search people" placeholder="Search name or registration" value={searchValue} onChange={event => setSearchValue(event.target.value)}/><button className="link" type="submit">Search</button></ValidatedForm>
     </div>
     {error && <p className="api-message error" role="alert">{error}</p>}{notice && <p className="api-message success" role="status">{notice}</p>}
     {role === 'warden' && !loading && <section className="warden-contact-management" aria-label="Warden assignments and public contacts">
