@@ -10,19 +10,24 @@ test('public pages and demo dashboards render without a blank screen', async () 
   const vite = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', logLevel: 'error' });
   try {
     const { default: App } = await vite.ssrLoadModule('/src/App.jsx');
-    const routes = ['/', '/about', '/rooms', '/how-to-use', '/contact', '/emergency', '/register', '/register/student', '/register/warden', '/register/submitted', '/login', '/forgot-password', '/admin-recovery', '/reset-password', '/student/dashboard', '/student/applications', '/student/messages', '/warden/dashboard', '/warden/rooms', '/warden/messages', '/admin/dashboard', '/admin/registrations', '/admin/password-reset-requests'];
+    const routes = ['/', '/about', '/rooms', '/how-to-use', '/contact', '/emergency', '/register', '/register/student', '/register/warden', '/register/submitted', '/login', '/forgot-password', '/admin-recovery', '/reset-password', '/student/dashboard', '/student/applications', '/student/messages', '/warden/dashboard', '/warden/rooms', '/warden/messages', '/admin/dashboard', '/admin/registrations', '/admin/password-reset-requests', '/student/profile', '/warden/profile', '/admin/profile', '/admin/registration-number-requests'];
     const htmlByRoute = new Map();
     for (const path of routes) {
       window.location.pathname = path;
       const html = renderToString(React.createElement(App));
       if (/^\/(student|warden|admin)(?:\/|$)/.test(path)) assert.match(html, /Checking your secure session/);
-      else assert.ok(html.length > 500, `${path} should render visible content`);
+      else {
+        assert.ok(html.length > 500, `${path} should render visible content`);
+        assert.match(html, /src="\/images\/seusl-hostels-logo\.png"/, `${path} uses the shared public brand`);
+        assert.match(html, /Smart Living, Simplified Management/);
+        assert.match(html, /Appearance: System Default/);
+      }
       htmlByRoute.set(path, html);
     }
     assert.match(htmlByRoute.get('/register'), /Who are you registering as\?/);
-    assert.match(htmlByRoute.get('/register/student'), /Student Registration/);
+    assert.match(htmlByRoute.get('/register/student'), /<h1>Student Registration<\/h1>/);
     assert.doesNotMatch(htmlByRoute.get('/register/student'), /Sub-Warden registration number/);
-    assert.match(htmlByRoute.get('/register/warden'), /Sub-Warden Registration/);
+    assert.match(htmlByRoute.get('/register/warden'), /<h1>Sub-Warden Registration<\/h1>/);
     assert.doesNotMatch(htmlByRoute.get('/register/warden'), /University registration number/);
     assert.doesNotMatch(htmlByRoute.get('/register/student'), /recovery PIN/i);
     assert.doesNotMatch(htmlByRoute.get('/register/warden'), /recovery PIN/i);

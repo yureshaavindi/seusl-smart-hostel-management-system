@@ -16,7 +16,10 @@ test('student menu keeps student tools and omits room directory and applications
   }
   assert.equal(canNavigateToDashboardPage('Student', 'Contact Hostel Office'), false);
   assert.ok(dashboardMenuLabels.Warden.includes('Contact Hostel Office'));
-  assert.equal(dashboardMenuLabels.Admin.includes('My Profile'), false);
+  assert.equal(dashboardMenuLabels.Admin.includes('My Profile'), true);
+  assert.equal(dashboardMenuLabels.Admin.includes('Registration Number Requests'), true);
+  assert.equal(canNavigateToDashboardPage('Student', 'Registration Number Requests'), false);
+  assert.equal(canNavigateToDashboardPage('Warden', 'Registration Number Requests'), false);
 });
 
 test('warden menu retains room and application management without admin pages', () => {

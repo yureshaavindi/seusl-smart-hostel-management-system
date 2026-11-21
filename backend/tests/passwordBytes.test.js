@@ -92,7 +92,9 @@ for (const workflow of workflows) {
         const response = await invoke(workflow, workflow.body(password));
         if (bytes > 72) {
           assert.equal(response.status, 400);
-          assert.deepEqual(response.body, { success: false, message: limitMessage });
+          assert.equal(response.body.success, false);
+          assert.equal(response.body.message, limitMessage);
+          if (workflow.path === '/change-password') assert.deepEqual(response.body.fieldErrors, { newPassword: [limitMessage] });
           assert.equal(response.error, undefined);
           assert.equal(lookups, previousLookups);
           assert.equal(hashes.length, previousHashes);

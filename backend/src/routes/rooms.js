@@ -11,6 +11,8 @@ import MaintenanceComplaint from '../models/MaintenanceComplaint.js';
 import PortalNotification from '../models/PortalNotification.js';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
+import { applyConfiguredRoomFees, configuredAcademicYear, publicPaymentSettings } from '../services/annualFees.js';
+import AnnualFeeObligation from '../models/AnnualFeeObligation.js';
 
 const router = Router();
 const validTypes = ['male', 'female'];
@@ -89,7 +91,7 @@ router.get('/public/rooms', async (req, res, next) => {
   try {
     const hostelType = req.query.hostelType ? selectedType(String(req.query.hostelType)) : null;
     if (req.query.hostelType && !hostelType) return res.status(400).json({ success: false, message: 'hostelType must be male or female.' });
-    const inventory = await readRoomAvailability(hostelType ? { hostelType } : {});
+    const inventory = await applyConfiguredRoomFees(await readRoomAvailability(hostelType ? { hostelType } : {}));
     if (!inventory.length) return res.status(503).json({ success: false, code: 'INVENTORY_NOT_PROVISIONED', message: 'Room inventory is not provisioned for this hostel. Contact the hostel administrator.' });
     return res.json({ success: true, rooms: inventory.filter(room => room.availableBeds > 0).map(room => ({
       roomId: room.roomId, hostelType: room.hostelType, villa: room.villa, building: room.building,
@@ -99,11 +101,18 @@ router.get('/public/rooms', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
+router.get('/public/payment-settings', async (req, res, next) => {
+  try {
+    const settings = await publicPaymentSettings();
+    return res.json({ success: true, academicYear: settings[0]?.academicYear, settings });
+  } catch (error) { return next(error); }
+});
+
 router.get('/admin/rooms', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
     const hostelType = req.query.hostelType ? selectedType(String(req.query.hostelType)) : null;
     if (req.query.hostelType && !hostelType) return res.status(400).json({ success: false, message: 'hostelType must be male or female.' });
-    const rooms = await readRoomAvailability(hostelType ? { hostelType } : {});
+    const rooms = await applyConfiguredRoomFees(await readRoomAvailability(hostelType ? { hostelType } : {}));
     return res.json({ success: true, rooms });
   } catch (error) { return next(error); }
 });
@@ -111,7 +120,7 @@ router.get('/admin/rooms', requireAuth, requireRole('admin'), async (req, res, n
 router.get('/warden/rooms', requireAuth, requireRole('warden'), async (req, res, next) => {
   try {
     if (!req.user.hostelType || !req.user.assignedVilla) return res.status(409).json({ success: false, message: 'This legacy warden account needs an explicit hostel and villa assignment.' });
-    const rooms = await readRoomAvailability({ hostelType: req.user.hostelType, villa: req.user.assignedVilla });
+    const rooms = await applyConfiguredRoomFees(await readRoomAvailability({ hostelType: req.user.hostelType, villa: req.user.assignedVilla }));
     return res.json({ success: true, hostelType: req.user.hostelType, villa: req.user.assignedVilla, rooms: rooms.map(room => ({ roomId: room.roomId, hostelType: room.hostelType, villa: room.villa, building: room.building, floor: room.floor, roomNumber: room.roomNumber, roomType: room.roomType, capacity: room.capacity, annualRoomFee: room.annualRoomFee, occupiedBeds: room.occupiedBeds, availableBeds: room.availableBeds })) });
   } catch (error) { return next(error); }
 });
@@ -510,7 +519,8 @@ router.get('/student/allocation', requireAuth, requireRole('student'), async (re
 router.get('/student/dashboard', requireAuth, requireRole('student'), async (req, res, next) => {
   try {
     const allocation = await Allocation.findOne({ student: req.user._id, hostelType: req.user.hostelType, status: 'Active' }).populate('room', 'roomType capacity annualRoomFee').lean();
-    const annualPaymentAmount = allocation?.room?.annualRoomFee && allocation?.room?.capacity ? allocation.room.annualRoomFee / allocation.room.capacity : null;
+    const obligation = allocation ? await AnnualFeeObligation.findOne({ student: req.user._id, academicYear: configuredAcademicYear() }).select('annualStudentFee').lean() : null;
+    const annualPaymentAmount = obligation?.annualStudentFee ?? (allocation?.room?.annualRoomFee && allocation?.room?.capacity ? allocation.room.annualRoomFee / allocation.room.capacity : null);
     const allocationNotification = allocation ? `Your room is confirmed: ${allocation.hostelType} hostel, ${allocation.villa}, ${allocation.roomId}, bed ${allocation.bedNumber}.` : req.user.allocationReviewStatus === 'Review Required' ? `Room unavailable — review required. ${req.user.allocationReviewReason || ''}` : req.user.status === 'Approved' ? 'Your registration is approved. Room allocation is pending.' : 'Your registration is pending administrator approval.';
     return res.json({ success: true, profile: { fullName: req.user.fullName, registrationNumber: req.user.registrationNumber, hostelType: req.user.hostelType, gender: req.user.gender, email: req.user.email, phone: req.user.phone, address: req.user.address, status: req.user.status }, allocation, annualPaymentAmount, allocationNotification });
   } catch (error) { return next(error); }

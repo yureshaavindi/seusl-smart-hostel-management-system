@@ -1,6 +1,19 @@
 import AnnualFeeObligation from '../models/AnnualFeeObligation.js';
 import DemoFeeTransaction from '../models/DemoFeeTransaction.js';
 import FeePayment from '../models/FeePayment.js';
+import HostelPaymentSetting from '../models/HostelPaymentSetting.js';
+
+const defaultFeeConfigurations = [
+  ...['Villa 1', 'Villa 2', 'Villa 3', 'Villa 4'].map(villa => ({ villa, roomType: 'Quad', standardCapacity: 4, annualRoomFee: 2000 })),
+  { villa: 'Villa 5', roomType: 'Double', standardCapacity: 2, annualRoomFee: 1000 },
+  { villa: 'Villa 5', roomType: 'Single', standardCapacity: 1, annualRoomFee: 500 }
+];
+
+export function defaultPaymentSettings(academicYear) {
+  return ['male', 'female'].flatMap(hostelType => defaultFeeConfigurations.map(configuration => ({
+    academicYear, hostelType, ...configuration
+  })));
+}
 
 export function configuredAcademicYear(now = new Date()) {
   const academicYear = String(process.env.ACADEMIC_YEAR || `${now.getFullYear()}/${now.getFullYear() + 1}`).trim();
@@ -49,14 +62,77 @@ export async function initializeAnnualFeeModels() {
   await Promise.all([AnnualFeeObligation.init(), FeePayment.init(), DemoFeeTransaction.init()]);
 }
 
+export async function ensureDefaultPaymentSettings(academicYear = configuredAcademicYear(), session) {
+  await HostelPaymentSetting.init();
+  await HostelPaymentSetting.bulkWrite(defaultPaymentSettings(academicYear).map(setting => ({
+    updateOne: {
+      filter: { academicYear, hostelType: setting.hostelType, villa: setting.villa, roomType: setting.roomType },
+      update: { $setOnInsert: setting },
+      upsert: true
+    }
+  })), { session, ordered: false });
+}
+
+export async function publicPaymentSettings(academicYear = configuredAcademicYear()) {
+  const stored = await HostelPaymentSetting.find({ academicYear })
+    .select('academicYear hostelType villa roomType standardCapacity annualRoomFee').lean();
+  const byKey = new Map(stored.map(setting => {
+    const safeSetting = {
+      academicYear: setting.academicYear,
+      hostelType: setting.hostelType,
+      villa: setting.villa,
+      roomType: setting.roomType,
+      standardCapacity: setting.standardCapacity,
+      annualRoomFee: setting.annualRoomFee
+    };
+    return [`${safeSetting.hostelType}:${safeSetting.villa}:${safeSetting.roomType}`, safeSetting];
+  }));
+  return defaultPaymentSettings(academicYear).map(setting => byKey.get(`${setting.hostelType}:${setting.villa}:${setting.roomType}`) || setting);
+}
+
+export async function applyConfiguredRoomFees(rooms, academicYear = configuredAcademicYear()) {
+  const settings = await publicPaymentSettings(academicYear);
+  const byKey = new Map(settings.map(setting => [`${setting.hostelType}:${setting.villa}:${setting.roomType}`, setting]));
+  return rooms.map(room => {
+    const setting = byKey.get(`${room.hostelType}:${room.villa}:${room.roomType}`);
+    return setting ? { ...room, annualRoomFee: setting.annualRoomFee } : room;
+  });
+}
+
+async function configuredRoomFee(room, academicYear, session) {
+  await ensureDefaultPaymentSettings(academicYear, session);
+  const query = HostelPaymentSetting.findOne({
+    academicYear,
+    hostelType: room.hostelType,
+    villa: room.villa,
+    roomType: room.roomType
+  }).lean();
+  if (session) query.session(session);
+  return (await query) || { annualRoomFee: room.annualRoomFee, standardCapacity: room.capacity };
+}
+
 // The unique student/year index makes this safe to call from approval, allocation
-// reconciliation, and the repeatable backfill. Updating a room in a later
-// allocation preserves all FeePayment records linked to the same obligation.
+// reconciliation, and the repeatable backfill. Existing obligations are immutable
+// fee snapshots; only a missing obligation is created from the current setting.
 export async function syncAnnualFeeObligation({ student, allocation, room, academicYear = configuredAcademicYear(), session }) {
-  const fields = annualFeeObligationFields(student, allocation, room, academicYear);
+  const existingQuery = AnnualFeeObligation.findOne({ student: student._id, academicYear }).lean();
+  if (session) existingQuery.session(session);
+  const existing = await existingQuery;
+  if (existing) return { obligation: existing, created: false };
+
+  // Mongoose documents do not reliably expose schema fields through object
+  // spread. Preserve the room identity explicitly when creating the snapshot.
+  const roomData = typeof room?.toObject === 'function' ? room.toObject() : room;
+  const setting = await configuredRoomFee({ ...roomData, hostelType: allocation.hostelType, villa: allocation.villa }, academicYear, session);
+  const fields = annualFeeObligationFields(student, allocation, {
+    ...roomData,
+    _id: room?._id,
+    annualRoomFee: setting.annualRoomFee,
+    capacity: setting.standardCapacity
+  }, academicYear);
   const result = await AnnualFeeObligation.updateOne(
     { student: fields.student, academicYear },
-    { $set: fields },
+    { $setOnInsert: fields },
     { upsert: true, runValidators: true, session }
   );
   const query = AnnualFeeObligation.findOne({ student: fields.student, academicYear });

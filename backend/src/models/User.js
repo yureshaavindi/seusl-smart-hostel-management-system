@@ -23,6 +23,7 @@ const userSchema = new mongoose.Schema({
   removedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   passwordHash: { type: String, required: true, select: false },
   tokenVersion: { type: Number, default: 0, min: 0, select: false },
+  registrationNumberChangeRequest: { type: mongoose.Schema.Types.ObjectId, ref: 'RegistrationNumberChangeRequest', select: false },
   adminRecoveryKeyHash: { type: String, select: false },
   recoveryPinHash: { type: String, select: false, immutable: true },
   recoveryFailedAttempts: { type: Number, select: false, immutable: true },
@@ -50,6 +51,7 @@ userSchema.set('toJSON', {
   transform(_doc, ret) {
     delete ret.passwordHash;
     delete ret.tokenVersion;
+    delete ret.registrationNumberChangeRequest;
     delete ret.adminRecoveryKeyHash;
     delete ret.recoveryPinHash;
     delete ret.recoveryFailedAttempts;

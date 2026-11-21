@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock3, MessageCircle, Send, Trash2 } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -30,7 +32,7 @@ export default function PortalMessages({ role }) {
       if (student) setAssignment(result.assignment);
       setError('');
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setLoading(false);
     }
@@ -48,7 +50,7 @@ export default function PortalMessages({ role }) {
           setError('');
         }
       } catch (requestError) {
-        if (active) setError(requestError.message);
+        if (active) setError(formErrorMessage(requestError));
       } finally {
         if (active) setLoading(false);
       }
@@ -86,7 +88,7 @@ export default function PortalMessages({ role }) {
       } catch (requestError) {
         setUnavailableTarget(true);
         setNotice('This conversation is no longer available or you do not have permission to access it.');
-        if (requestError.status !== 404) setError(requestError.message);
+        if (requestError.status !== 404) setError(formErrorMessage(requestError));
       } finally {
         setSaving('');
       }
@@ -101,7 +103,7 @@ export default function PortalMessages({ role }) {
       await apiRequest(`/warden/messages/${conversationId}/read`, { method: 'PATCH' });
       await load();
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSaving('');
     }
@@ -120,7 +122,7 @@ export default function PortalMessages({ role }) {
       setNotice('Your message was sent to the warden assigned to your confirmed villa.');
       await load();
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSaving('');
     }
@@ -139,7 +141,7 @@ export default function PortalMessages({ role }) {
       setNotice('Your reply was sent to the student.');
       await load();
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSaving('');
     }
@@ -156,7 +158,7 @@ export default function PortalMessages({ role }) {
       setNotice('Conversation removed from your messages.');
       window.dispatchEvent(new Event('portal-notifications-refresh'));
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSaving('');
     }
@@ -173,19 +175,19 @@ export default function PortalMessages({ role }) {
       {assignment.warden ? <div className="assigned-warden-details"><b>{assignment.warden.fullName}</b><span>Warden room: {assignment.warden.roomNumber || 'Not assigned'}</span>{assignment.warden.phone ? <a className="btn" href={`tel:${assignment.warden.phone}`}>Call Warden · {assignment.warden.phone}</a> : <span className="muted">The warden's phone is not approved for public display.</span>}</div> : <p className="api-message">A warden is not currently assigned to this hostel and villa. You cannot send a message until an approved warden is assigned.</p>}
     </section>}
     {student && !loading && !error && !assignment && <p className="empty" role="status">You do not have a confirmed hostel allocation yet. Contact My Warden becomes available after an administrator confirms your room.</p>}
-    {student && canMessage && <form className="message-compose panel" onSubmit={send}>
+    {student && canMessage && <ValidatedForm className="message-compose panel" onSubmit={send}>
       <h3><MessageCircle size={18}/> Send a message to your warden</h3>
       <label>Subject<input required minLength="2" maxLength="150" value={subject} onChange={event => setSubject(event.target.value)}/></label>
       <label>Message<textarea required maxLength="5000" rows="4" value={message} onChange={event => setMessage(event.target.value)}/></label>
       <button className="btn" type="submit" disabled={saving === 'new'}>{saving === 'new' ? <><Clock3 size={15}/>Sending…</> : <><Send size={15}/>Send message</>}</button>
-    </form>}
+    </ValidatedForm>}
     {loading ? <p className="empty">Loading saved messages…</p> : conversations.length === 0 ? <p className="empty">{student ? 'No conversations yet. Send a message above to contact your assigned warden.' : 'No student messages have been received.'}</p> : <div className="conversation-list">
       {conversations.map(conversation => <article id={`conversation-${conversation._id}`} className={`conversation-card ${conversation._id === targetConversationId ? 'conversation-target' : ''}`} key={conversation._id}>
         <div className="conversation-heading"><div><h3>{conversation.subject}</h3><p>{student ? `Warden: ${conversation.warden?.fullName || 'Assigned warden'}` : `${conversation.student?.fullName || 'Student'} · ${conversation.student?.registrationNumber || 'Registration unavailable'} · ${conversation.hostelType === 'male' ? 'Male Hostel' : 'Female Hostel'} · ${conversation.villa}`}</p></div><div className="conversation-meta"><time>{formatDate(conversation.lastMessageAt)}</time>{!student && <span className={`message-read-badge ${conversation.wardenReadAt ? 'read' : 'unread'}`}>{conversation.wardenReadAt ? 'Read' : 'Unread'}</span>}<button className="btn tiny danger" type="button" disabled={saving === conversation._id} onClick={() => void deleteConversation(conversation)}><Trash2 size={14}/> Delete</button></div></div>
         {!student && <div className="warden-student-details"><span>{conversation.student?.building ? `Building ${conversation.student.building} · ` : ''}{conversation.student?.floor !== null && conversation.student?.floor !== undefined ? `Floor ${conversation.student.floor} · ` : ''}{conversation.student?.roomNumber ? `Room ${conversation.student.roomNumber}` : conversation.student?.roomId || 'Room details unavailable'}</span>{conversation.student?.phone ? <a href={`tel:${conversation.student.phone}`}>Call student · {conversation.student.phone}</a> : <span>Student contact or current room details are unavailable.</span>}</div>}
         <div className="conversation-thread">{conversation.messages.map(item => <div className={`thread-message ${item.senderRole === role ? 'outgoing' : 'incoming'}`} key={item._id}><b>{item.senderRole === 'warden' ? (student ? conversation.warden?.fullName : 'You') : (student ? 'You' : conversation.student?.fullName || 'Student')}</b><p>{item.text}</p><time>{formatDate(item.createdAt)}</time></div>)}</div>
         {!student && !conversation.wardenReadAt && conversation.messages.at(-1)?.senderRole === 'student' && <button className="btn light tiny message-mark-read" type="button" disabled={saving === conversation._id} onClick={() => void markRead(conversation._id)}>{saving === conversation._id ? 'Marking…' : 'Mark as read'}</button>}
-        {!student && <form className="message-reply" onSubmit={event => void reply(event, conversation._id)}><label>Reply<textarea required maxLength="5000" rows="3" value={replies[conversation._id] || ''} onChange={event => setReplies(current => ({ ...current, [conversation._id]: event.target.value }))}/></label><button className="btn tiny" type="submit" disabled={saving === conversation._id}>{saving === conversation._id ? 'Sending…' : <><Send size={14}/>Reply</>}</button></form>}
+        {!student && <ValidatedForm className="message-reply" onSubmit={event => void reply(event, conversation._id)}><label>Reply<textarea required maxLength="5000" rows="3" value={replies[conversation._id] || ''} onChange={event => setReplies(current => ({ ...current, [conversation._id]: event.target.value }))}/></label><button className="btn tiny" type="submit" disabled={saving === conversation._id}>{saving === conversation._id ? 'Sending…' : <><Send size={14}/>Reply</>}</button></ValidatedForm>}
       </article>)}
     </div>}
   </div>;

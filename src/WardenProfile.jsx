@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from './api/client.js';
 import AccountPassword from './AccountPassword.jsx';
@@ -36,7 +38,7 @@ export default function WardenProfile({ onUpdate }) {
         setPhone(data.phone);
         setAddress(data.address);
       })
-      .catch(requestError => { if (active) setError(requestError.message); })
+      .catch(requestError => { if (active) setError(formErrorMessage(requestError)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
@@ -60,7 +62,7 @@ export default function WardenProfile({ onUpdate }) {
       onUpdate?.(updated);
       setNotice('Your profile was updated.');
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSaving(false);
     }
@@ -82,7 +84,7 @@ export default function WardenProfile({ onUpdate }) {
         {fields.map(([label, key]) => <div key={key}><b>{label}</b><p>{key === 'hostelType' ? (profile[key] === 'male' ? 'Male Hostel' : 'Female Hostel') : profile[key] || 'Not assigned'}</p></div>)}
         {!editing && <><div><b>Phone number</b><p>{profile.phone}</p></div><div className="full-width"><b>Residential address</b><p>{profile.address}</p></div></>}
       </div>
-      {editing && <form className="warden-profile-edit" onSubmit={save}>
+      {editing && <ValidatedForm className="warden-profile-edit" onSubmit={save}>
         <h4>Edit permitted profile details</h4>
         <div className="form-grid">
           <label>Full name<input required minLength="2" maxLength="120" value={fullName} onChange={event => setFullName(event.target.value)}/></label>
@@ -91,7 +93,7 @@ export default function WardenProfile({ onUpdate }) {
           <label className="full-width">Residential address<textarea required minLength="3" maxLength="500" rows="3" value={address} onChange={event => setAddress(event.target.value)}/></label>
         </div>
         <div className="actions"><button className="btn" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save Changes'}</button><button className="btn light" type="button" disabled={saving} onClick={cancel}>Cancel</button></div>
-      </form>}
+      </ValidatedForm>}
     </>}
     {error && <p className="api-message error" role="alert">{error}</p>}
     {notice && <p className="api-message success" role="status">{notice}</p>}

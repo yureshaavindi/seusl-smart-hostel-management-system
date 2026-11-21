@@ -179,6 +179,10 @@ test('approval atomically allocates rooms and keeps access scoped', { skip: !pro
     assert.equal(approved.status, 200);
     assert.equal(approved.data.allocation.roomId, room.roomId);
     assert.equal(approved.data.allocation.bedNumber, 'B1');
+    const approvalAudit = await AuditLog.findOne({ target: student._id, action: 'registration-approved' }).lean();
+    assert.ok(approvalAudit, 'approval writes an audit log entry');
+    assert.equal(approvalAudit.metadata.roomId, room.roomId);
+    assert.equal(approvalAudit.metadata.bedNumber, 'B1');
     let feeObligation = await AnnualFeeObligation.findOne({ student: student._id, academicYear }).lean();
     assert.ok(feeObligation, 'approval creates the configured academic-year fee obligation');
     assert.equal(feeObligation.annualRoomFee, room.annualRoomFee);

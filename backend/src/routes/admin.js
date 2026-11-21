@@ -11,7 +11,8 @@ import PasswordResetRequest from '../models/PasswordResetRequest.js';
 import PasswordResetToken from '../models/PasswordResetToken.js';
 import ContactMessage from '../models/ContactMessage.js';
 import WardenRoom from '../models/WardenRoom.js';
-import { cancelAnnualFeeObligation, initializeAnnualFeeModels, syncAnnualFeeObligation } from '../services/annualFees.js';
+import HostelPaymentSetting from '../models/HostelPaymentSetting.js';
+import { cancelAnnualFeeObligation, configuredAcademicYear, ensureDefaultPaymentSettings, initializeAnnualFeeModels, syncAnnualFeeObligation } from '../services/annualFees.js';
 import { hostelTypeForGender, isHostelPolicyCompatible } from '../services/hostelSections.js';
 import { readRoomAvailability, allocationConflict } from '../services/roomAvailability.js';
 import { getDatabaseState } from '../config/database.js';
@@ -30,8 +31,80 @@ const wardenContactSchema = z.object({
   assignedVilla: z.enum(villaNames),
   publicPhoneApproved: z.boolean()
 });
+const paymentSettingIdentity = z.object({
+  academicYear: z.string().regex(/^\d{4}\/\d{4}$/, 'Academic year must use YYYY/YYYY format.')
+    .refine(value => { const [start, end] = value.split('/').map(Number); return end === start + 1; }, 'Academic year must contain consecutive years.'),
+  hostelType: z.enum(['male', 'female']),
+  villa: z.enum(villaNames),
+  roomType: z.enum(['Quad', 'Double', 'Single'])
+});
+const paymentSettingInput = paymentSettingIdentity.extend({
+  annualRoomFee: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+}).strict();
+
+function standardCapacityFor(villa, roomType) {
+  if (villa === 'Villa 5' && roomType === 'Double') return 2;
+  if (villa === 'Villa 5' && roomType === 'Single') return 1;
+  if (villa !== 'Villa 5' && roomType === 'Quad') return 4;
+  return null;
+}
+
+function validatePaymentSettingInput(input) {
+  const standardCapacity = standardCapacityFor(input.villa, input.roomType);
+  if (!standardCapacity) return 'The selected room type is not valid for this villa.';
+  if (input.annualRoomFee % standardCapacity !== 0) return 'Annual room fee must divide evenly by standard room capacity.';
+  return null;
+}
 
 router.use(requireAuth, requireRole('admin'));
+
+router.get('/payment-settings', async (req, res, next) => {
+  const academicYear = req.query.academicYear ? String(req.query.academicYear) : configuredAcademicYear();
+  const parsedYear = z.string().regex(/^\d{4}\/\d{4}$/).safeParse(academicYear);
+  if (!parsedYear.success) return res.status(400).json({ success: false, message: 'Academic year must use YYYY/YYYY format.' });
+  const [start, end] = academicYear.split('/').map(Number);
+  if (end !== start + 1) return res.status(400).json({ success: false, message: 'Academic year must contain consecutive years.' });
+  try {
+    await ensureDefaultPaymentSettings(academicYear);
+    const settings = await HostelPaymentSetting.find({ academicYear }).sort({ hostelType: 1, villa: 1, roomType: 1 }).lean();
+    return res.json({ success: true, academicYear, settings });
+  } catch (error) { return next(error); }
+});
+
+router.put('/payment-settings', async (req, res, next) => {
+  const parsed = paymentSettingInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
+  const validationMessage = validatePaymentSettingInput(parsed.data);
+  if (validationMessage) return res.status(400).json({ success: false, message: validationMessage });
+  const { academicYear, hostelType, villa, roomType, annualRoomFee } = parsed.data;
+  const standardCapacity = standardCapacityFor(villa, roomType);
+  const filter = { academicYear, hostelType, villa, roomType };
+  const update = {
+    $set: { annualRoomFee, standardCapacity, updatedBy: req.user._id },
+    $setOnInsert: { ...filter, createdBy: req.user._id }
+  };
+  try {
+    await HostelPaymentSetting.init();
+    let setting;
+    try {
+      setting = await HostelPaymentSetting.findOneAndUpdate(filter, update, {
+        new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true
+      }).lean();
+    } catch (error) {
+      // A concurrent upsert may win the unique key between the match and insert.
+      if (error?.code !== 11000) throw error;
+      setting = await HostelPaymentSetting.findOneAndUpdate(filter, {
+        $set: { annualRoomFee, standardCapacity, updatedBy: req.user._id }
+      }, { new: true, runValidators: true }).lean();
+    }
+    return res.json({ success: true, message: 'Payment setting saved.', setting });
+  } catch (error) {
+    if (error?.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.errors?.annualRoomFee?.message || 'Payment setting validation failed.' });
+    }
+    return next(error);
+  }
+});
 
 router.get('/password-reset-requests', async (_req, res, next) => {
   try {
@@ -516,6 +589,7 @@ const reviewSchema = z.object({
 });
 
 router.patch('/registrations/:id/review', async (req, res, next) => {
+  req.apiOperation = 'review student or warden registration';
   if (!isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid registration identifier.' });
   const parsed = reviewSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
@@ -525,10 +599,13 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
   let session;
   let outcome;
   try {
+    req.apiStage = 'start registration review transaction';
     session = await User.startSession();
+    req.apiStage = 'initialize registration review indexes';
     await AuditLog.init();
     await initializeAnnualFeeModels();
     await session.withTransaction(async () => {
+      req.apiStage = 'load pending registration';
       const registration = await User.findOne({ _id: req.params.id, role: { $in: ['student', 'warden'] } }).session(session);
       if (!registration) { outcome = { kind: 'not-found' }; return; }
       if (registration.status !== 'Pending Approval') { outcome = { kind: 'already-reviewed', status: registration.status }; return; }
@@ -543,6 +620,7 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
       }
 
       if (parsed.data.status === 'Rejected') {
+        req.apiStage = 'save rejected registration';
         registration.status = 'Rejected';
         registration.isActive = false;
         registration.reviewedAt = new Date();
@@ -555,6 +633,7 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
           await WardenRoom.updateOne({ warden: registration._id }, { $unset: { warden: '' } }, { session });
         }
         await registration.save({ session });
+        req.apiStage = 'write registration rejection audit log';
         await AuditLog.create([{ actor: req.user._id, target: registration._id, action: 'registration-rejected', metadata: { role: registration.role, hostelType: registration.hostelType, rejectionReason: registration.rejectionReason } }], { session });
         outcome = { kind: 'reviewed', registration };
         return;
@@ -562,6 +641,7 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
 
       let allocation = null;
       if (registration.role === 'student') {
+        req.apiStage = 'load preferred room';
         const preference = registration.studentRegistration;
         const room = preference?.hostelType === registration.hostelType && preference?.preferredRoom
           ? await HostelRoom.findOne({ roomId: preference.preferredRoom, hostelType: registration.hostelType }).session(session)
@@ -570,15 +650,18 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
         if (!room || room.villa !== preference?.preferredVilla) {
           reviewReason = 'Room unavailable — review required. The preferred room is not available in the room catalog.';
         } else {
+          req.apiStage = 'validate preferred hostel villa';
           const hostel = await HostelVilla.findOne({ hostelType: registration.hostelType, name: room.villa }).session(session);
           if (!isHostelPolicyCompatible(hostel, registration.hostelType, registration.gender)) {
             reviewReason = 'Room unavailable — review required. The requested hostel villa is not configured for this hostel section.';
           } else {
+            req.apiStage = 'calculate preferred room availability';
             const [availability] = await readRoomAvailability({ roomId: room.roomId }, session);
             const bedNumber = availability?.availableBedNumbers[0];
             if (!bedNumber) {
               reviewReason = 'Room unavailable — review required. The preferred room has no vacant beds.';
             } else {
+              req.apiStage = 'reserve preferred room bed';
               const updatedRoom = await HostelRoom.updateOne(
                 { _id: room._id, occupiedBeds: { $lt: room.capacity } },
                 { $inc: { occupiedBeds: 1 } }, { session }
@@ -586,17 +669,20 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
               if (updatedRoom.modifiedCount !== 1) {
                 reviewReason = 'Room unavailable — review required. Availability changed while this approval was being processed.';
               } else {
+                req.apiStage = 'create student allocation';
                 [allocation] = await Allocation.create([{
                   hostelType: registration.hostelType, student: registration._id, room: room._id, roomId: room.roomId, villa: room.villa,
                   building: room.building, floor: room.floor, roomNumber: room.roomNumber,
                   bedNumber, allocatedBy: req.user._id
                 }], { session });
+                req.apiStage = 'create annual fee obligation';
                 await syncAnnualFeeObligation({ student: registration, allocation, room, session });
               }
             }
           }
         }
         if (reviewReason) {
+          req.apiStage = 'save review-required registration';
           registration.allocationReviewStatus = 'Review Required';
           registration.allocationReviewReason = reviewReason;
           registration.isActive = false;
@@ -613,8 +699,10 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
       registration.reviewedAt = new Date();
       registration.reviewedBy = req.user._id;
       registration.rejectionReason = undefined;
+      req.apiStage = 'save approved registration';
       await registration.save({ session });
       if (registration.role === 'warden') {
+        req.apiStage = 'assign dedicated warden room';
         const wardenRoom = await WardenRoom.findOneAndUpdate({
           hostelType: registration.hostelType,
           villa: registration.assignedVilla,
@@ -622,6 +710,7 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
         }, { $set: { warden: registration._id, assignedBy: req.user._id } }, { new: true, session });
         if (!wardenRoom) throw new Error('Dedicated warden room is not initialized for this villa.');
       }
+      req.apiStage = 'write registration approval audit log';
       await AuditLog.create([{ actor: req.user._id, target: registration._id, action: 'registration-approved', metadata: { role: registration.role, hostelType: registration.hostelType, roomId: allocation?.roomId || null, bedNumber: allocation?.bedNumber || null } }], { session });
       outcome = { kind: 'reviewed', registration, allocation };
     });

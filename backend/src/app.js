@@ -14,6 +14,7 @@ import contactRoutes from './routes/contact.js';
 import messageRoutes from './routes/messages.js';
 import announcementRoutes from './routes/announcements.js';
 import hostelRuleRoutes from './routes/hostelRules.js';
+import profileRoutes from './routes/profile.js';
 
 export function sanitizeErrorStack(error, req) {
   let stack = typeof error?.stack === 'string' ? error.stack : '';
@@ -30,6 +31,13 @@ export function sanitizeErrorStack(error, req) {
     .replace(/mongodb(?:\+srv)?:\/\/[^\s"'<>]+/gi, '[MongoDB URI redacted]')
     .replace(/\b(password|passwd|pwd|token|secret|authorization|cookie)(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1$2[redacted]')
     .slice(0, 12000);
+}
+
+export function sanitizeErrorMessage(value) {
+  return String(value || 'Unknown server error')
+    .replace(/mongodb(?:\+srv)?:\/\/[^\s"'<>]+/gi, '[MongoDB URI redacted]')
+    .replace(/\b(password|passwd|pwd|token|secret|authorization|cookie)(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1$2[redacted]')
+    .slice(0, 500);
 }
 
 export function createApp() {
@@ -61,6 +69,7 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRoutes);
+  app.use('/api', profileRoutes);
   app.use('/api/contact-messages', contactRoutes);
   app.use('/api', messageRoutes);
   app.use('/api', announcementRoutes);
@@ -86,6 +95,7 @@ export function createApp() {
     console.error('[api] Request failed.', {
       requestId, method: req.method, path: req.path, errorName: error?.name,
       mongoCode: error?.code, mongoCodeName: error?.codeName,
+      errorMessage: sanitizeErrorMessage(error?.message),
       ...(validationFields.length ? { validationFields } : {}),
       ...(duplicateKeyFields.length ? { duplicateKeyFields } : {}),
       ...(req.apiOperation ? { operation: req.apiOperation } : {}),

@@ -1,3 +1,4 @@
+import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useState } from 'react';
 import { apiRequest } from './api/client.js';
 
@@ -6,10 +7,12 @@ export default function DashboardSummary({ role, onNavigate = () => window.locat
   useEffect(() => {
     let active = true, initialLoad = true;
     const endpoint = role === 'Admin' ? `/admin/dashboard/summary?hostelType=${hostelType}` : '/student/dashboard';
-    const refresh = () => apiRequest(endpoint).then(result => { if (active) { setData(role === 'Admin' ? result.summary : result); setError(''); } }).catch(e => { if (active && initialLoad) setError(e.message); }).finally(() => { if (active) { setLoading(false); initialLoad = false; } });
+    const refresh = () => apiRequest(endpoint).then(result => { if (active) { setData(role === 'Admin' ? result.summary : result); setError(''); } }).catch(e => { if (active && initialLoad) setError(formErrorMessage(e)); }).finally(() => { if (active) { setLoading(false); initialLoad = false; } });
     setLoading(true); setError(''); void refresh();
     const timer = setInterval(() => void refresh(), 15000);
-    return () => { active = false; clearInterval(timer); };
+    const refreshOnEvent = () => void refresh();
+    window.addEventListener('portal-dashboard-refresh', refreshOnEvent);
+    return () => { active = false; clearInterval(timer); window.removeEventListener('portal-dashboard-refresh', refreshOnEvent); };
   }, [role, hostelType]);
   if (loading) return <p className="empty">Loading live dashboard information…</p>;
   if (error) return <p className="api-message error" role="alert">{error}</p>;

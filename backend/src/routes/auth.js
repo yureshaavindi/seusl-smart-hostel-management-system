@@ -18,6 +18,7 @@ import { hostelTypeForGender, isHostelPolicyCompatible } from '../services/hoste
 import { requireAuth } from '../middleware/auth.js';
 import { readRoomAvailability } from '../services/roomAvailability.js';
 import { createLoginRateLimiter } from '../middleware/loginRateLimit.js';
+import { studentRegistrationPattern } from '../services/profilePolicy.js';
 
 const router = Router();
 const roles = { Student: 'student', Warden: 'warden', Admin: 'admin', student: 'student', warden: 'warden', admin: 'admin' };
@@ -39,14 +40,6 @@ const commonRegistration = z.object({
   password: passwordSchema,
   confirmPassword: z.string().min(1).max(128)
 });
-
-function studentRegistrationPattern() {
-  try {
-    return new RegExp(process.env.STUDENT_REGISTRATION_REGEX || '^[A-Z0-9]+(?:/[A-Z0-9]+){3,4}$', 'i');
-  } catch {
-    return null;
-  }
-}
 
 const studentSchema = commonRegistration.extend({
   registrationNumber: z.string().trim().refine(value => studentRegistrationPattern()?.test(value) ?? false, 'Registration number does not match the configured university format.'),
@@ -110,6 +103,24 @@ function duplicateError(error) {
   return error?.code === 11000;
 }
 
+function duplicateField(error) {
+  if (error?.keyPattern?.registrationNumber) return 'registrationNumber';
+  if (error?.keyPattern?.email) return 'email';
+  return null;
+}
+
+function duplicateRegistrationResponse(res, field) {
+  if (field === 'registrationNumber') {
+    const message = 'This registration number is already registered.';
+    return res.status(409).json({ success: false, message, fieldErrors: { registrationNumber: message } });
+  }
+  if (field === 'email') {
+    const message = 'This email address is already in use.';
+    return res.status(409).json({ success: false, message, fieldErrors: { email: message } });
+  }
+  return res.status(409).json({ success: false, message: 'This registration number or email address is already registered.' });
+}
+
 function cookieOptions() {
   return {
     httpOnly: true,
@@ -163,10 +174,14 @@ async function createPendingUser({ data, role, hostelType, studentRegistration, 
 
   const session = await mongoose.startSession();
   let user;
+  let duplicateFieldName;
   try {
     await session.withTransaction(async () => {
-      const existing = await User.findOne({ $or: [{ registrationNumber: normalizedReg }, { email: normalizedEmail }] }).select('_id').session(session);
-      if (existing) return;
+      const existing = await User.findOne({ $or: [{ registrationNumber: normalizedReg }, { email: normalizedEmail }] }).select('registrationNumber email').session(session);
+      if (existing) {
+        duplicateFieldName = existing.registrationNumber === normalizedReg ? 'registrationNumber' : 'email';
+        return;
+      }
       [user] = await User.create([fields], { session });
       const administrators = await User.find({ role: 'admin', status: 'Approved', isActive: true, isRemoved: { $ne: true } }).select('_id').session(session).lean();
       const notifications = administrators.map(admin => ({
@@ -191,9 +206,9 @@ async function createPendingUser({ data, role, hostelType, studentRegistration, 
       }
       if (notifications.length) await PortalNotification.create(notifications, { session, ordered: true });
     });
-    return user ? { user } : { duplicate: true };
+    return user ? { user } : { duplicate: true, duplicateField: duplicateFieldName };
   } catch (error) {
-    if (duplicateError(error)) return { duplicate: true };
+    if (duplicateError(error)) return { duplicate: true, duplicateField: duplicateField(error) };
     throw error;
   } finally { await session.endSession(); }
 }
@@ -244,7 +259,7 @@ router.post('/register/student', registerLimiter, async (req, res, next) => {
       hostelType,
       studentRegistration: { hostelType, preferredVilla: data.preferredVilla, preferredRoom: requestedRoom }
     });
-    if (result.duplicate) return res.status(409).json({ success: false, message: 'Registration number or email is already in use.' });
+    if (result.duplicate) return duplicateRegistrationResponse(res, result.duplicateField);
     return res.status(201).json({ success: true, message: 'Registration submitted. Awaiting administrator approval.', registrationId: result.user.id });
   } catch (error) { return next(error); }
 });
@@ -270,7 +285,7 @@ router.post('/register/warden', registerLimiter, async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Gender must match the configured hostel section.' });
     }
     const result = await createPendingUser({ data, role: 'warden', hostelType, assignedVilla: data.assignedVilla });
-    if (result.duplicate) return res.status(409).json({ success: false, message: 'Registration number or email is already in use.' });
+    if (result.duplicate) return duplicateRegistrationResponse(res, result.duplicateField);
     return res.status(201).json({ success: true, message: 'Registration submitted. Awaiting administrator approval.', registrationId: result.user.id });
   } catch (error) {
     if (duplicateError(error)) return res.status(409).json({ success: false, message: 'A pending or approved sub-warden already occupies this villa position.' });
@@ -481,7 +496,7 @@ const changePasswordSchema = z.object({
 }).strict();
 router.post('/change-password', requireAuth, async (req, res, next) => {
   const parsed = changePasswordSchema.safeParse(req.body);
-  if (!parsed.success) return validationError(res, parsed.error);
+  if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message, fieldErrors: parsed.error.flatten().fieldErrors });
   let session;
   try {
     // Keep the exact persisted version (including a missing legacy field) for
@@ -493,10 +508,10 @@ router.post('/change-password', requireAuth, async (req, res, next) => {
       return res.status(409).json({ success: false, code: 'PASSWORD_CHANGE_CONFLICT', message: 'Account security state changed. Sign in again before changing your password.' });
     }
     if (!await bcrypt.compare(parsed.data.currentPassword, user.passwordHash)) {
-      return res.status(400).json({ success: false, message: 'Current password is incorrect.' });
+      return res.status(400).json({ success: false, message: 'Current password is incorrect.', fieldErrors: { currentPassword: 'Current password is incorrect.' } });
     }
     if (await bcrypt.compare(parsed.data.newPassword, user.passwordHash)) {
-      return res.status(400).json({ success: false, message: 'Choose a new password that is different from your current password.' });
+      return res.status(400).json({ success: false, message: 'Choose a new password that is different from your current password.', fieldErrors: { newPassword: 'Choose a new password that is different from your current password.' } });
     }
     const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
     session = await mongoose.startSession();

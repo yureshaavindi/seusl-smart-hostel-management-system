@@ -1,0 +1,3 @@
+.registration-form .registration-field-error{display:block;margin-top:5px;color:var(--color-error-text);font-size:var(--text-control);line-height:1.5;font-weight:400}.registration-form .field,.registration-form .registration-agreement-field{scroll-margin-block:110px}
+.registration-form .registration-agreement-field{grid-column:1/-1}.registration-form [data-form-error]:focus{outline:2px solid var(--color-error-text);outline-offset:3px}
+.registration-form .registration-error-summary{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

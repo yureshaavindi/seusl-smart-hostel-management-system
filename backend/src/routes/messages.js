@@ -11,10 +11,12 @@ import HostelRule from '../models/HostelRule.js';
 import MaintenanceComplaint from '../models/MaintenanceComplaint.js';
 import PortalNotification from '../models/PortalNotification.js';
 import PasswordResetRequest from '../models/PasswordResetRequest.js';
+import RegistrationNumberChangeRequest from '../models/RegistrationNumberChangeRequest.js';
 import User from '../models/User.js';
 import WardenMessage from '../models/WardenMessage.js';
 import WardenRoom from '../models/WardenRoom.js';
 import { visibleAnnouncementQuery } from '../services/announcementVisibility.js';
+import { isVisibleRegistrationNotification } from '../services/notificationVisibility.js';
 
 const router = Router();
 const messageWriteLimiter = rateLimit({
@@ -35,7 +37,7 @@ const profileInput = z.object({
   phone: z.string().trim().regex(/^\+?[0-9 ()-]{9,20}$/),
   address: z.string().trim().min(3).max(500)
 }).strict();
-const notificationView = ({ _id, kind, title, body, message, announcement, complaint, payment, registration, contactMessage, rule, ruleVersion, passwordResetRequest, readAt, createdAt }) => ({
+const notificationView = ({ _id, kind, title, body, message, announcement, complaint, payment, registration, contactMessage, rule, ruleVersion, passwordResetRequest, registrationNumberChangeRequest, readAt, createdAt }) => ({
   id: String(_id), kind, title, body,
   ...(message ? { messageId: String(message) } : {}),
   ...(announcement ? { announcementId: String(announcement) } : {}),
@@ -45,6 +47,7 @@ const notificationView = ({ _id, kind, title, body, message, announcement, compl
   ...(contactMessage ? { contactMessageId: String(contactMessage) } : {}),
   ...(rule ? { ruleId: String(rule), ruleVersion } : {}),
   ...(passwordResetRequest ? { passwordResetRequestId: String(passwordResetRequest) } : {}),
+  ...(registrationNumberChangeRequest ? { registrationNumberChangeRequestId: String(registrationNumberChangeRequest) } : {}),
   readAt, createdAt
 });
 
@@ -345,9 +348,10 @@ router.get('/notifications', requireAuth, async (req, res, next) => {
         }
         : { _id: { $in: [] } };
     const accessibleRegistrations = registrationIds.length
-      ? await User.find(registrationQuery).select('_id').lean()
+      ? await User.find(registrationQuery).select('_id status').lean()
       : [];
     const accessibleRegistrationIds = new Set(accessibleRegistrations.map(item => String(item._id)));
+    const registrationStatusById = new Map(accessibleRegistrations.map(item => [String(item._id), item.status]));
     req.apiStage = 'resolve contact-message notification targets';
     const contactMessageIds = notifications.filter(item => item.contactMessage).map(item => item.contactMessage);
     const accessibleContactMessages = req.user.role === 'admin' && contactMessageIds.length
@@ -382,9 +386,16 @@ router.get('/notifications', requireAuth, async (req, res, next) => {
       ? await PasswordResetRequest.find({ _id: { $in: resetRequestIds } }).select('_id').lean()
       : [];
     const accessibleResetRequestIds = new Set(accessibleResetRequests.map(item => String(item._id)));
+    const numberRequestIds = notifications.filter(item => item.registrationNumberChangeRequest).map(item => item.registrationNumberChangeRequest);
+    const accessibleNumberRequests = numberRequestIds.length ? await RegistrationNumberChangeRequest.find({ _id: { $in: numberRequestIds }, ...(req.user.role === 'admin' ? {} : { user: req.user._id }) }).select('_id').lean() : [];
+    const accessibleNumberRequestIds = new Set(accessibleNumberRequests.map(item => String(item._id)));
+    const visibleNotifications = notifications.filter(item => isVisibleRegistrationNotification(item, registrationStatusById));
+    const hiddenUnreadCount = notifications.reduce((count, item) => (
+      item.registration && !visibleNotifications.includes(item) && !item.readAt ? count + 1 : count
+    ), 0);
     return res.json({
       success: true,
-      notifications: notifications.map(item => notificationView({
+      notifications: visibleNotifications.map(item => notificationView({
         ...item,
         message: item.message && accessibleMessageIds.has(String(item.message)) ? item.message : null,
         announcement: item.announcement && accessibleAnnouncementIds.has(String(item.announcement)) ? item.announcement : null,
@@ -393,9 +404,10 @@ router.get('/notifications', requireAuth, async (req, res, next) => {
         registration: item.registration && accessibleRegistrationIds.has(String(item.registration)) ? item.registration : null,
         contactMessage: item.contactMessage && accessibleContactMessageIds.has(String(item.contactMessage)) ? item.contactMessage : null,
         rule: item.rule && accessibleRuleIds.has(String(item.rule)) ? item.rule : null,
+        registrationNumberChangeRequest: item.registrationNumberChangeRequest && accessibleNumberRequestIds.has(String(item.registrationNumberChangeRequest)) ? item.registrationNumberChangeRequest : null,
         passwordResetRequest: item.passwordResetRequest && accessibleResetRequestIds.has(String(item.passwordResetRequest)) ? item.passwordResetRequest : null
       })),
-      unreadCount
+      unreadCount: Math.max(0, unreadCount - hiddenUnreadCount)
     });
   } catch (error) { return next(error); }
 });

@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -32,7 +34,7 @@ export default function Announcements({ role, user }) {
       setAnnouncements(rows);
       return rows;
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
       return null;
     } finally {
       setLoading(false);
@@ -54,7 +56,7 @@ export default function Announcements({ role, user }) {
       document.getElementById(`announcement-${announcementId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       if (notificationId && handledNotification.current !== notificationId) {
         handledNotification.current = notificationId;
-        markNotificationRead(notificationId).catch(requestError => setError(requestError.message));
+        markNotificationRead(notificationId).catch(requestError => setError(formErrorMessage(requestError)));
       }
     }
   }, [announcements, error, loading]);
@@ -102,7 +104,7 @@ export default function Announcements({ role, user }) {
       await load();
       setNotice(editingId ? 'Announcement updated.' : 'Announcement published.');
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     } finally {
       setSaving(false);
     }
@@ -119,7 +121,7 @@ export default function Announcements({ role, user }) {
       setNotice('Announcement deleted.');
       if (selectedId === announcement._id) setUnavailable(true);
     } catch (requestError) {
-      setError(requestError.message);
+      setError(formErrorMessage(requestError));
     }
   };
 
@@ -130,7 +132,7 @@ export default function Announcements({ role, user }) {
     {error && <p className="api-message error" role="alert">{error}</p>}
     {notice && <p className="api-message success" role="status">{notice}</p>}
     {unavailable && <p className="api-message" role="status">This announcement is no longer available. It may have been deleted or is outside your access.</p>}
-    {showForm && <form className="panel announcement-form" onSubmit={save}>
+    {showForm && <ValidatedForm className="panel announcement-form" onSubmit={save}>
       <div className="panel-heading"><div><h3>{editingId ? 'Edit announcement' : 'New announcement'}</h3><p className="muted">{warden ? `Visible to students in ${user?.assignedVilla || 'your assigned villa'}.` : 'Choose the intended audience and optional hostel scope.'}</p></div></div>
       <label>Title<input required minLength="3" maxLength="150" value={form.title} onChange={event => setField('title', event.target.value)}/></label>
       <label>Content<textarea required maxLength="5000" rows="5" value={form.content} onChange={event => setField('content', event.target.value)}/></label>
@@ -140,7 +142,7 @@ export default function Announcements({ role, user }) {
         <label>Villa scope<select value={form.villa} disabled={!form.hostelType} onChange={event => setField('villa', event.target.value)}><option value="">All villas</option>{villas.map(villa => <option key={villa}>{villa}</option>)}</select></label>
       </div>}
       <div className="actions"><button className="btn" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Publish announcement'}</button><button className="btn light" type="button" onClick={cancelForm}>Cancel</button></div>
-    </form>}
+    </ValidatedForm>}
     {loading ? <p className="empty">Loading announcements…</p> : sortedAnnouncements.length === 0 ? <p className="empty">No announcements are available.</p> : <div className="announcement-grid">
       {sortedAnnouncements.map(announcement => {
         const owns = String(announcement.author?._id || announcement.author) === String(user?.id || user?._id);

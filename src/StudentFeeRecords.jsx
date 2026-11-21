@@ -1,3 +1,5 @@
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api/client.js';
 import { markNotificationRead } from './api/notifications.js';
@@ -23,7 +25,7 @@ export default function StudentFeeRecords({ user }) {
   const load = async (quiet = false) => {
     if (!quiet) setLoading(true);
     try { setData(await apiRequest('/student/fees')); setError(''); }
-    catch (requestError) { setError(requestError.message); }
+    catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { if (!quiet) setLoading(false); }
   };
   useEffect(() => { void load(); const timer = setInterval(() => void load(true), 15000); return () => clearInterval(timer); }, []);
@@ -34,7 +36,7 @@ export default function StudentFeeRecords({ user }) {
     if (loading || !targetPaymentId || !targetNotificationId || handledNotification.current === targetNotificationId ||
         !payments.some(payment => payment._id === targetPaymentId)) return;
     handledNotification.current = targetNotificationId;
-    markNotificationRead(targetNotificationId).catch(requestError => setError(requestError.message));
+    markNotificationRead(targetNotificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [loading, data, targetPaymentId, targetNotificationId]);
 
   const submitPayment = async event => {
@@ -45,7 +47,7 @@ export default function StudentFeeRecords({ user }) {
       setNotice(result.message);
       setAmount(''); setReceiptReference('');
       await load(true);
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setSaving(false); }
   };
 
@@ -60,7 +62,7 @@ export default function StudentFeeRecords({ user }) {
       });
       setDemoTransaction(result.transaction);
       setDemoStage('checkout');
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setSaving(false); }
   };
 
@@ -75,7 +77,7 @@ export default function StudentFeeRecords({ user }) {
       setDemoStage('result');
       setNotice(result.message);
       await load(true);
-    } catch (requestError) { setError(requestError.message); }
+    } catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setSaving(false); }
   };
 
@@ -129,11 +131,11 @@ export default function StudentFeeRecords({ user }) {
       </div>
       <section className="panel"><div className="panel-heading"><div><h3>{current.academicYear} fee obligation</h3><p className="muted">{current.hostelType === 'male' ? 'Male Hostel' : 'Female Hostel'} · {current.villa} · {current.roomId} · {current.roomType} · standard capacity {current.standardCapacity}</p></div><span className="pill">{current.paymentStatus}</span></div>
         {current.outstandingAmount > 0 && <>
-          <form className="form-grid" onSubmit={submitPayment}>
+          <ValidatedForm className="form-grid" onSubmit={submitPayment}>
             <label className="field"><span>Payment amount (LKR)</span><input type="number" min="1" max={current.outstandingAmount} step="1" required value={amount} onChange={event => setAmount(event.target.value)}/></label>
             <label className="field"><span>Receipt reference</span><input maxLength="160" value={receiptReference} onChange={event => setReceiptReference(event.target.value)} placeholder="Bank receipt or transfer reference"/></label>
             <button className="btn" type="submit" disabled={saving}>{saving ? 'Submitting…' : 'Submit payment for verification'}</button>
-          </form>
+          </ValidatedForm>
           <div className="demo-payment-callout"><div><b>Try a simulated online payment</b><p>DEMO PAYMENT — No real money will be charged. Demo outcomes do not change your fee balance.</p></div><button className="btn outline" type="button" disabled={saving} onClick={() => { setDemoAmount(''); setDemoStage('amount'); setError(''); }}>Pay Online (Demo)</button></div>
         </>}
       </section>
@@ -146,11 +148,11 @@ export default function StudentFeeRecords({ user }) {
     {demoStage && <div className="demo-checkout-backdrop"><section className="demo-checkout panel" role="dialog" aria-modal="true" aria-labelledby="demo-checkout-title">
       <div className="panel-heading"><div><span className="demo-label">DEMO PAYMENT</span><h3 id="demo-checkout-title">{demoStage === 'amount' ? 'Pay Online (Demo)' : demoStage === 'checkout' ? 'Simulated checkout' : 'Demo transaction result'}</h3></div>{demoStage !== 'checkout' && <button className="btn outline tiny" type="button" onClick={closeDemoCheckout}>{demoStage === 'result' ? 'Close' : 'Cancel'}</button>}</div>
       <p className="demo-warning">DEMO PAYMENT — No real money will be charged. Demo outcomes do not change your fee balance.</p>
-      {demoStage === 'amount' && <form className="form-grid" onSubmit={beginDemoPayment}>
+      {demoStage === 'amount' && <ValidatedForm className="form-grid" onSubmit={beginDemoPayment}>
         <label className="field"><span>Payment amount (LKR)</span><input type="number" min="1" max={current?.outstandingAmount || 0} step="1" required value={demoAmount} onChange={event => setDemoAmount(event.target.value)}/></label>
         <p className="muted">Outstanding balance: <b>{lkr(current?.outstandingAmount)}</b></p>
         <button className="btn" type="submit" disabled={saving}>{saving ? 'Creating demo transaction…' : 'Continue to Demo Checkout'}</button>
-      </form>}
+      </ValidatedForm>}
       {demoStage === 'checkout' && demoTransaction && <div className="demo-checkout-content">
         <dl className="demo-details">
           <div><dt>Student registration number</dt><dd>{registrationNumber}</dd></div>

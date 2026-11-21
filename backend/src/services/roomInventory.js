@@ -9,6 +9,25 @@ let inventoryPromise;
 const villaNames = ['Villa 1', 'Villa 2', 'Villa 3', 'Villa 4', 'Villa 5'];
 const hostelTypes = ['male', 'female'];
 
+export async function readRoomInventoryState() {
+  const [hostels, villas, rooms, wardenRooms, allocations] = await Promise.all([
+    Hostel.countDocuments(),
+    HostelVilla.countDocuments(),
+    HostelRoom.countDocuments(),
+    WardenRoom.countDocuments(),
+    Allocation.countDocuments()
+  ]);
+  return { hostels, villas, rooms, wardenRooms, allocations };
+}
+
+export function assertMissingRoomInventoryState(state) {
+  const populated = Object.entries(state).filter(([, count]) => count > 0);
+  if (populated.length) {
+    throw new Error(`Room inventory initialization requires all inventory collections to be empty; found records in ${populated.map(([name, count]) => `${name} (${count})`).join(', ')}.`);
+  }
+  return true;
+}
+
 export function buildRoomInventory() {
   const rooms = [];
   for (const hostelType of hostelTypes) {

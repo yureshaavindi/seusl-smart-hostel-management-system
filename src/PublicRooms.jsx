@@ -1,3 +1,4 @@
+import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BedDouble } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -5,8 +6,14 @@ import { apiRequest } from './api/client.js';
 export default function PublicRooms() {
   const [rooms, setRooms] = useState([]), [hostelType, setHostelType] = useState('all'), [villa, setVilla] = useState('All villas'), [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true), [error, setError] = useState('');
-  const refresh = () => apiRequest('/public/rooms').then(data => setRooms(data.rooms || [])).catch(e => setError(e.message)).finally(() => setLoading(false));
-  useEffect(() => { void refresh(); }, []);
+  const refresh = () => apiRequest('/public/rooms').then(data => setRooms(data.rooms || [])).catch(e => setError(formErrorMessage(e))).finally(() => setLoading(false));
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => void refresh(), 15000);
+    const refreshOnSettingsChange = () => void refresh();
+    window.addEventListener('portal-payment-settings-refresh', refreshOnSettingsChange);
+    return () => { clearInterval(timer); window.removeEventListener('portal-payment-settings-refresh', refreshOnSettingsChange); };
+  }, []);
   const filtered = useMemo(() => rooms.filter(r => (hostelType === 'all' || r.hostelType === hostelType) && (villa === 'All villas' || r.villa === villa) && (!query || `${r.roomId} ${r.building} ${r.roomType}`.toLowerCase().includes(query.toLowerCase()))), [rooms, hostelType, villa, query]);
   return <main className="public-page"><div className="page-heading"><span className="public-eyebrow">PUBLIC ROOM DIRECTORY</span><h1>Available Rooms</h1><p>Live bed availability from the hostel room inventory. No student personal details are shown.</p></div>
     <div className="room-filters"><label>Hostel<select value={hostelType} onChange={e=>{setHostelType(e.target.value);setVilla('All villas')}}><option value="all">All Hostels</option><option value="male">Male Hostel</option><option value="female">Female Hostel</option></select></label><label>Villa<select value={villa} onChange={e=>setVilla(e.target.value)}><option>All villas</option>{[1,2,3,4,5].map(n=><option key={n}>Villa {n}</option>)}</select></label><label>Search room<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Room or building"/></label></div>

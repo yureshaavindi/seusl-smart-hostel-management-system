@@ -10,7 +10,7 @@ export const dashboardMenuLabels = {
   ],
   Admin: [
     'Overview', 'Registrations', 'Hostels & Rooms', 'Applications', 'Allocations',
-    'Complaints', 'Fee Records', 'Contact Messages', 'Password Reset Requests', 'Announcements', 'Users', 'Reports', 'Settings', 'Logout'
+    'Complaints', 'Fee Records', 'Payment Settings', 'Contact Messages', 'Password Reset Requests', 'Registration Number Requests', 'Announcements', 'Users', 'Reports', 'Settings', 'My Profile', 'Logout'
   ]
 };
 

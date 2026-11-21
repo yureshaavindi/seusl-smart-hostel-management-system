@@ -31,6 +31,7 @@ test('error stack logging redacts complaint payloads and MongoDB credentials', (
   assert.doesNotMatch(stack, /private complaint text|private-user|private-pass|SEU\/TEST\/1234/);
 });
 
+
 test('registration and login reject incomplete payloads before database access', async () => {
   for (const path of ['/api/auth/register/student', '/api/auth/register/warden', '/api/auth/login']) {
     const response = await fetch(`${baseUrl}${path}`, {
@@ -133,11 +134,17 @@ test('student and warden registration cannot choose the opposite hostel section'
   assert.deepEqual(responses.map(response => response.status), [400, 400]);
 });
 
-test('admin registration, hostel, fee, and contact message routes require an authenticated session', async () => {
-  for (const path of ['/api/admin/registrations', '/api/admin/users', '/api/admin/students/reconciliation', '/api/admin/hostels', '/api/admin/hostels/male/Villa%201', '/api/admin/students', '/api/admin/rooms', '/api/admin/allocations', '/api/admin/complaints', '/api/admin/dashboard/summary', '/api/admin/fees', '/api/admin/fees/demo-transactions', '/api/admin/contact-messages', '/api/admin/password-reset-requests', '/api/admin/contact-messages/not-an-id/status']) {
+test('admin registration, hostel, fee, payment settings, and contact message routes require an authenticated session', async () => {
+  for (const path of ['/api/admin/registrations', '/api/admin/users', '/api/admin/students/reconciliation', '/api/admin/hostels', '/api/admin/hostels/male/Villa%201', '/api/admin/students', '/api/admin/rooms', '/api/admin/allocations', '/api/admin/complaints', '/api/admin/dashboard/summary', '/api/admin/fees', '/api/admin/fees/demo-transactions', '/api/admin/payment-settings', '/api/admin/contact-messages', '/api/admin/password-reset-requests', '/api/admin/contact-messages/not-an-id/status']) {
     const response = await fetch(`${baseUrl}${path}`);
     assert.equal(response.status, 401, path);
   }
+  const updateSettings = await fetch(`${baseUrl}/api/admin/payment-settings`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      academicYear: '2026/2027', hostelType: 'female', villa: 'Villa 1', roomType: 'Quad', annualRoomFee: 2000
+    })
+  });
+  assert.equal(updateSettings.status, 401);
   const update = await fetch(`${baseUrl}/api/admin/contact-messages/not-an-id/status`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'Resolved' })
   });

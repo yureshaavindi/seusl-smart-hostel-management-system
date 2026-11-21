@@ -1,3 +1,4 @@
+import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from './api/client.js';
 
@@ -11,10 +12,12 @@ export default function LiveRoomDirectory({ role, initialAvailability = 'all' })
   useEffect(() => {
     let active = true, initialLoad = true;
     const endpoint = role === 'Admin' ? `/admin/rooms${hostelType === 'all' ? '' : `?hostelType=${hostelType}`}` : role === 'Warden' ? '/warden/rooms' : '/public/rooms';
-    const refresh = () => apiRequest(endpoint).then(data => { if (active) { setRooms(data.rooms || []); setError(''); } }).catch(e => { if (active && initialLoad) setError(e.message); }).finally(() => { if (active) { setLoading(false); initialLoad = false; } });
+    const refresh = () => apiRequest(endpoint).then(data => { if (active) { setRooms(data.rooms || []); setError(''); } }).catch(e => { if (active && initialLoad) setError(formErrorMessage(e)); }).finally(() => { if (active) { setLoading(false); initialLoad = false; } });
     setLoading(true); setError(''); void refresh();
     const timer = setInterval(() => void refresh(), 15000);
-    return () => { active = false; clearInterval(timer); };
+    const refreshOnSettingsChange = () => void refresh();
+    window.addEventListener('portal-payment-settings-refresh', refreshOnSettingsChange);
+    return () => { active = false; clearInterval(timer); window.removeEventListener('portal-payment-settings-refresh', refreshOnSettingsChange); };
   }, [role, hostelType]);
   const wardenVilla = rooms[0]?.villa, wardenHostel = rooms[0]?.hostelType;
   const activeType = role === 'Warden' ? wardenHostel : hostelType;

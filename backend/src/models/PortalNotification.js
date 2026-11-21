@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 const portalNotificationSchema = new mongoose.Schema({
   recipient: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  kind: { type: String, enum: ['student-warden-message', 'warden-message-reply', 'announcement', 'student-complaint', 'warden-complaint', 'complaint-update', 'payment', 'student-registration', 'warden-registration', 'warden-application', 'contact-message', 'hostel-rule', 'password-reset-request'], required: true },
+  kind: { type: String, enum: ['student-warden-message', 'warden-message-reply', 'announcement', 'student-complaint', 'warden-complaint', 'complaint-update', 'payment', 'student-registration', 'warden-registration', 'warden-application', 'contact-message', 'hostel-rule', 'password-reset-request', 'registration-number-change'], required: true },
   title: { type: String, required: true, trim: true, maxlength: 120 },
   body: { type: String, required: true, trim: true, maxlength: 300 },
   message: {
@@ -36,6 +36,7 @@ const portalNotificationSchema = new mongoose.Schema({
   ruleVersion: { type: Number },
   passwordResetRequest: { type: mongoose.Schema.Types.ObjectId, ref: 'PasswordResetRequest', required() { return this.kind === 'password-reset-request'; } },
   readAt: { type: Date },
+  registrationNumberChangeRequest: { type: mongoose.Schema.Types.ObjectId, ref: 'RegistrationNumberChangeRequest', required() { return this.kind === 'registration-number-change'; } },
   clearedAt: { type: Date }
 }, { timestamps: true, versionKey: false });
 

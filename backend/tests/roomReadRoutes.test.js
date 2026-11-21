@@ -16,6 +16,7 @@ import AuditLog from '../src/models/AuditLog.js';
 import AnnualFeeObligation from '../src/models/AnnualFeeObligation.js';
 import FeePayment from '../src/models/FeePayment.js';
 import DemoFeeTransaction from '../src/models/DemoFeeTransaction.js';
+import HostelPaymentSetting from '../src/models/HostelPaymentSetting.js';
 
 function query(value) {
   return { select() { return this; }, sort() { return this; }, populate() { return this; }, skip() { return this; }, limit() { return this; },
@@ -35,7 +36,7 @@ const rooms = [{ _id: 'r1', roomId: 'F-V1-F1-R001', hostelType: 'female', villa:
 const allocations = [{ room: 'r1', roomId: rooms[0].roomId, hostelType: 'female', villa: 'Villa 1', student: 's1', bedNumber: 'B1', status: 'Active' }];
 
 function readFixture(t, snapshot = { rooms, allocations }) {
-  const models = [Hostel, HostelVilla, HostelRoom, WardenRoom, Allocation, User, WardenMessage, MaintenanceComplaint];
+  const models = [Hostel, HostelVilla, HostelRoom, WardenRoom, Allocation, User, WardenMessage, MaintenanceComplaint, HostelPaymentSetting];
   for (const model of models) {
     for (const method of ['bulkWrite', 'create', 'insertMany', 'updateOne', 'updateMany', 'findOneAndUpdate', 'deleteMany', 'init']) {
       t.mock.method(model, method, () => { throw new Error(`GET attempted ${model.modelName}.${method}`); });
@@ -92,6 +93,20 @@ test('uncertain rooms are omitted from public availability', async t => {
   const result = await invoke(roomRoutes, '/public/rooms');
   assert.equal(result.status, 200);
   assert.deepEqual(result.body.rooms, []);
+});
+
+test('public fee responses expose current settings without audit fields', async t => {
+  readFixture(t);
+  t.mock.method(HostelPaymentSetting, 'find', () => query([{
+    academicYear: '2026/2027', hostelType: 'female', villa: 'Villa 1', roomType: 'Quad',
+    standardCapacity: 4, annualRoomFee: 2400, createdBy: 'admin-secret'
+  }]));
+  const result = await invoke(roomRoutes, '/public/payment-settings');
+  assert.equal(result.status, 200);
+  const femaleVillaOne = result.body.settings.find(setting => setting.hostelType === 'female' && setting.villa === 'Villa 1');
+  assert.equal(femaleVillaOne.annualRoomFee, 2400);
+  assert.equal(femaleVillaOne.createdBy, undefined);
+  assert.equal(result.body.settings.filter(setting => setting.hostelType === 'male').length, 6);
 });
 
 for (const path of ['/students/:id/reconcile-allocation', '/students/:id/reconciliation-preference', '/students/:id/remove']) {

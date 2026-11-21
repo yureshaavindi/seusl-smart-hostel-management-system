@@ -95,7 +95,15 @@ export function passwordResetRequestHref(notification, role) {
   return `/admin/password-reset-requests?${query}`;
 }
 
+export function registrationNumberChangeHref(notification, role) {
+  if (!notification?.id || !notification?.registrationNumberChangeRequestId) return null;
+  const name = String(role || '').toLowerCase();
+  if (!['student', 'warden', 'admin'].includes(name)) return null;
+  return name === 'admin' ? '/admin/registration-number-requests' : `/${name}/profile`;
+}
+
 export function portalNotificationHref(notification, role) {
+  if (notification?.kind === 'registration-number-change') return registrationNumberChangeHref(notification, role);
   if (notification?.kind === 'announcement') return announcementNotificationHref(notification, role);
   if (['student-complaint', 'warden-complaint', 'complaint-update'].includes(notification?.kind)) return complaintNotificationHref(notification, role);
   if (notification?.kind === 'payment') return paymentNotificationHref(notification, role);

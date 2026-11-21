@@ -15,3 +15,14 @@ test('inventory provisioning requires explicit authorization and never falls bac
     assert.doesNotMatch(result.stderr + result.stdout, /never-use-application-credentials|mongodb:\/\//);
   }
 });
+
+test('existing-database initializer requires explicit database confirmation', () => {
+  const script = fileURLToPath(new URL('../scripts/initialize-missing-room-inventory.js', import.meta.url));
+  const env = { ...process.env, MONGODB_URI: 'never-use-application-credentials' };
+  delete env.INVENTORY_INITIALIZATION_URI;
+  const result = spawnSync(process.execPath, [script, '--database=SmartHostelManagementSystem', '--confirm-database=SmartHostelManagementSystem', '--confirm-missing-inventory'], { env, encoding: 'utf8', timeout: 5000 });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Provide INVENTORY_INITIALIZATION_URI/);
+  assert.doesNotMatch(result.stderr + result.stdout, /never-use-application-credentials|mongodb:\/\//);
+});

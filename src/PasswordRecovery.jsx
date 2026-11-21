@@ -1,3 +1,7 @@
+import { formValues, validateRecovery } from './authValidation.js';
+import { serverFieldErrors } from './formErrors.js';
+import { formErrorMessage } from './formErrors.js';
+import ValidatedForm from './ValidatedForm.jsx';
 import React, { useState } from 'react';
 import { ArrowRight, KeyRound } from 'lucide-react';
 import { apiRequest } from './api/client.js';
@@ -11,21 +15,14 @@ export function ForgotPasswordPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const submit = async event => {
     event.preventDefault();
-    setError('');
+    setError(''); setFieldErrors({});
     setNotice('');
-    if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('New password and confirmation do not match.');
-      return;
-    }
     setSubmitting(true);
     try {
       const result = await apiRequest('/auth/password-reset-requests', {
@@ -36,7 +33,8 @@ export function ForgotPasswordPage() {
       setNewPassword('');
       setConfirmPassword('');
     } catch (requestError) {
-      setError(requestError.message);
+      const fields = serverFieldErrors(requestError, {}, ['role', 'registrationNumber', 'newPassword', 'confirmPassword']);
+      setFieldErrors(fields); setError(Object.keys(fields).length ? '' : formErrorMessage(requestError));
     } finally {
       setSubmitting(false);
     }
@@ -49,22 +47,22 @@ export function ForgotPasswordPage() {
       <h1>Forgot Password?</h1>
       <p>Submit a request for administrator verification. Your password will not change until the request is approved.</p>
     </div>
-    <form className="public-form" onSubmit={submit}>
+    <ValidatedForm className="public-form" onSubmit={submit} validate={element => validateRecovery(formValues(element), 'request')} serverErrors={fieldErrors}>
       <label>Account role
-        <select value={role} onChange={event => { setRole(event.target.value); setError(''); setNotice(''); }}>
+        <select name="role" value={role} onChange={event => { setRole(event.target.value); setError(''); setNotice(''); }}>
           <option value="student">Student</option>
           <option value="warden">Sub-Warden</option>
         </select>
       </label>
       <label>Registration number
-        <input autoComplete="username" required maxLength="80" value={registrationNumber} onChange={event => setRegistrationNumber(event.target.value)}/>
+        <input name="registrationNumber" autoComplete="username" required maxLength="80" value={registrationNumber} onChange={event => setRegistrationNumber(event.target.value)}/>
       </label>
-      <label>New Password<PasswordInput aria-label="New Password" autoComplete="new-password" minLength="8" maxLength="72" required value={newPassword} onChange={event => setNewPassword(event.target.value)}/></label>
-      <label>Confirm New Password<PasswordInput aria-label="Confirm New Password" autoComplete="new-password" minLength="8" maxLength="72" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)}/></label>
+      <label>New Password<PasswordInput name="newPassword" aria-label="New Password" autoComplete="new-password" minLength="8" maxLength="72" required value={newPassword} onChange={event => setNewPassword(event.target.value)}/></label>
+      <label>Confirm New Password<PasswordInput name="confirmPassword" aria-label="Confirm New Password" autoComplete="new-password" minLength="8" maxLength="72" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)}/></label>
       {error && <p className="api-message error" role="alert">{error}</p>}
       {notice && <p className="api-message success" role="status">{notice}</p>}
       <button className="btn" type="submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit Password Reset Request'}</button>
-    </form>
+    </ValidatedForm>
     <div className="demo-preview-links"><a href="/admin-recovery">Administrator account recovery <ArrowRight size={14}/></a><a href="/login">Return to login <ArrowRight size={14}/></a></div>
   </main>;
 }
@@ -73,10 +71,11 @@ export function AdminRecoveryPage() {
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [recoveryKey, setRecoveryKey] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const submit = async event => {
     event.preventDefault();
-    setError('');
+    setError(''); setFieldErrors({});
     setSubmitting(true);
     try {
       const result = await apiRequest('/auth/admin-recovery/verify', {
@@ -86,19 +85,20 @@ export function AdminRecoveryPage() {
       window.sessionStorage.setItem(resetAuthorizationKey, result.resetAuthorization);
       window.location.assign('/reset-password');
     } catch (requestError) {
-      setError(requestError.message);
+      const fields = serverFieldErrors(requestError, {}, ['registrationNumber', 'recoveryKey']);
+      setFieldErrors(fields); setError(Object.keys(fields).length ? '' : formErrorMessage(requestError));
     } finally {
       setSubmitting(false);
     }
   };
   return <main className="public-page narrow-page">
     <div className="page-heading center"><KeyRound size={32}/><span className="public-eyebrow">ADMINISTRATOR RECOVERY</span><h1>Admin Account Recovery</h1><p>Use only the separately provisioned administrator recovery key.</p></div>
-    <form className="public-form" onSubmit={submit}>
-      <label>Administrator username<input autoComplete="username" required maxLength="80" value={registrationNumber} onChange={event => setRegistrationNumber(event.target.value)}/></label>
-      <label>Admin recovery key<PasswordInput aria-label="Admin recovery key" autoComplete="off" minLength="32" maxLength="72" required value={recoveryKey} onChange={event => setRecoveryKey(event.target.value)}/></label>
+    <ValidatedForm className="public-form" onSubmit={submit} validate={element => validateRecovery(formValues(element), 'admin')} serverErrors={fieldErrors}>
+      <label>Administrator username<input name="registrationNumber" autoComplete="username" required maxLength="80" value={registrationNumber} onChange={event => setRegistrationNumber(event.target.value)}/></label>
+      <label>Admin recovery key<PasswordInput name="recoveryKey" aria-label="Admin recovery key" autoComplete="off" minLength="32" maxLength="72" required value={recoveryKey} onChange={event => setRecoveryKey(event.target.value)}/></label>
       {error && <p className="api-message error" role="alert">{error}</p>}
       <button className="btn" type="submit" disabled={submitting}>{submitting ? 'Verifying…' : 'Continue'}</button>
-    </form>
+    </ValidatedForm>
     <div className="demo-preview-links"><a href="/login">Return to login <ArrowRight size={14}/></a></div>
   </main>;
 }
@@ -110,25 +110,17 @@ export function CreateNewPasswordPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
 
   const submit = async event => {
     event.preventDefault();
-    setError('');
+    setError(''); setFieldErrors({});
     if (!resetAuthorization) {
-      setError('Your reset authorization is missing or expired. Start the administrator recovery process again.');
       return;
     }
 
-    if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('New password and confirmation do not match.');
-      return;
-    }
     setSaving(true);
     try {
       const result = await apiRequest('/auth/reset-password', {
@@ -140,8 +132,9 @@ export function CreateNewPasswordPage() {
       window.setTimeout(() => window.location.assign('/login'), 1600);
       return result;
     } catch (requestError) {
-      if (requestError.status === 400) window.sessionStorage.removeItem(resetAuthorizationKey);
-      setError(requestError.message);
+      if (requestError.status === 400 && requestError.message === 'This administrator reset authorization is invalid, expired, or already used.') window.sessionStorage.removeItem(resetAuthorizationKey);
+      const fields = serverFieldErrors(requestError, {}, ['newPassword', 'confirmPassword']);
+      setFieldErrors(fields); setError(Object.keys(fields).length ? '' : formErrorMessage(requestError));
     } finally {
       setSaving(false);
     }
@@ -155,12 +148,12 @@ export function CreateNewPasswordPage() {
       <p>Choose a password with at least 8 characters.</p>
     </div>
     {!resetAuthorization && <p className="api-message error" role="alert">No reset authorization was found. Verify your administrator recovery key first.</p>}
-    {done ? <p className="api-message success" role="status">Password updated successfully. Redirecting to login…</p> : <form className="public-form" onSubmit={submit}>
-      <label>New Password<PasswordInput aria-label="New Password" autoComplete="new-password" minLength="8" maxLength="72" required value={newPassword} onChange={event => setNewPassword(event.target.value)}/></label>
-      <label>Confirm New Password<PasswordInput aria-label="Confirm New Password" autoComplete="new-password" minLength="8" maxLength="72" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)}/></label>
+    {done ? <p className="api-message success" role="status">Password updated successfully. Redirecting to login…</p> : <ValidatedForm className="public-form" onSubmit={submit} validate={element => validateRecovery(formValues(element), 'reset')} serverErrors={fieldErrors}>
+      <label>New Password<PasswordInput name="newPassword" aria-label="New Password" autoComplete="new-password" minLength="8" maxLength="72" required value={newPassword} onChange={event => setNewPassword(event.target.value)}/></label>
+      <label>Confirm New Password<PasswordInput name="confirmPassword" aria-label="Confirm New Password" autoComplete="new-password" minLength="8" maxLength="72" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)}/></label>
       {error && <p className="api-message error" role="alert">{error}</p>}
       <button className="btn" type="submit" disabled={saving || !resetAuthorization}>{saving ? 'Updating…' : 'Update Password'}</button>
-    </form>}
+    </ValidatedForm>}
     <div className="demo-preview-links"><a href="/login">Return to login <ArrowRight size={14}/></a></div>
   </main>;
 }
