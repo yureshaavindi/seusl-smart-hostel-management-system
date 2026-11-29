@@ -19,8 +19,10 @@ test('complaint photos stay private and AI suggestions preserve the complaint wo
   const dbName = `complaint_evidence_${randomUUID().replaceAll('-', '')}`;
   const originalSecret = process.env.JWT_SECRET;
   const originalKey = process.env.OPENAI_API_KEY;
+  const originalGeminiKey = process.env.GEMINI_API_KEY;
   process.env.JWT_SECRET = randomUUID();
   delete process.env.OPENAI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
   let server;
   t.after(async () => {
     try {
@@ -34,6 +36,8 @@ test('complaint photos stay private and AI suggestions preserve the complaint wo
       else process.env.JWT_SECRET = originalSecret;
       if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
       else process.env.OPENAI_API_KEY = originalKey;
+      if (originalGeminiKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = originalGeminiKey;
     }
   });
   await mongoose.connect(process.env.MONGODB_TEST_URI, { dbName, serverSelectionTimeoutMS: 5000 });

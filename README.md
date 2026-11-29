@@ -159,8 +159,8 @@ Staff can update complaint status and notes, with an action history retained for
 ### Hostel Assistant and Complaint AI
 
 - **Hostel Help** on the public site answers questions about registration, room availability, fees, account recovery, complaints, public rules and contacts. Live availability and fees come from existing database-backed public services. Without AI connectivity, the widget can still answer common questions using the built-in public guide.
-- **AI complaint analysis** runs after a student opts in and the complaint saves. The backend sends the subject, description and re-encoded photo, when present, to OpenAI. The model suggests a category, urgency and summary and describes visible damage. Administrators and the assigned hostel/villa staff can retry failed analysis and save a reviewed recommendation. The original category, status and action history remain under the existing workflow.
-- Set the backend-only `OPENAI_API_KEY` in `backend/.env` or your deployment's secret settings and restart the backend. The default model is `gpt-4.1-mini`; an override must support vision and JSON output. The backend needs HTTPS access to `api.openai.com`. Complaint submission and private photo access work without this key.
+- **AI complaint analysis** runs after a student opts in and the complaint saves. The backend sends the subject, description and re-encoded photo, when present, to the configured AI provider. The model suggests a category, urgency and summary and describes visible damage. Administrators and the assigned hostel/villa staff can retry failed analysis and save a reviewed recommendation. The original category, status and action history remain under the existing workflow.
+- Set the backend-only `GEMINI_API_KEY` in `backend/.env` or your deployment's secret settings and restart the backend. Gemini takes precedence when both API keys are set and uses `gemini-3.8-flash` by default. Existing OpenAI deployments can use `OPENAI_API_KEY` with `gpt-4.1-mini`. The backend needs HTTPS access to `generativelanguage.googleapis.com` for Gemini or `api.openai.com` for OpenAI. Complaint submission and private photo access also work without an AI provider.
 
 ### Announcements, Rules, Messages, and Notifications
 
@@ -248,7 +248,9 @@ Names and purposes only; no working credentials or secret values are included he
 | `PORT` | Backend listening port. |
 | `FRONTEND_ORIGINS` | Comma-separated allowed frontend origins. |
 | `STUDENT_REGISTRATION_REGEX` | Optional server-side student registration-number pattern. |
-| `OPENAI_API_KEY` | Optional backend-only API key for the public assistant and opt-in complaint analysis. |
+| `GEMINI_API_KEY` | Optional backend-only Google Gemini API key for the public assistant and opt-in complaint analysis. |
+| `GEMINI_MODEL` | Optional Gemini model override that supports JSON and images. |
+| `OPENAI_API_KEY` | Optional backend-only OpenAI API key, used when `GEMINI_API_KEY` is unset. |
 | `HOSTEL_AI_MODEL` | Optional OpenAI model override for text and image analysis. |
 | `ACADEMIC_YEAR` | Optional consecutive academic-year pair; otherwise derived from the current calendar year. |
 | `API_PROXY_TARGET` | Optional Vite development API target; supply to the frontend process. |

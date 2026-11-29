@@ -13,28 +13,69 @@ const analysisSchema = complaintReviewSchema.extend({
 });
 
 export function hostelAiConfigured() {
-  return Boolean(process.env.OPENAI_API_KEY?.trim());
+  return Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim());
 }
 
-export async function generateHostelJson(instructions, content, schema) {
-  const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key) return null;
+async function requestGemini(key, instructions, text, photo) {
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
+  const parts = [{ text }];
+  if (photo) parts.push({ inlineData: { mimeType: 'image/jpeg', data: photo.toString('base64') } });
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: instructions }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        maxOutputTokens: 2048,
+        ...(model === 'gemini-3.8-flash' && { thinkingConfig: { thinkingLevel: 'MINIMAL' } })
+      }
+    })
+  });
+  if (!response.ok) return null;
+  const result = await response.json();
+  return result.candidates?.[0]?.content?.parts
+    ?.filter(part => !part.thought && typeof part.text === 'string')
+    .map(part => part.text).join('');
+}
+
+async function requestOpenAi(key, instructions, text, photo) {
+  let content = text;
+  if (photo) {
+    content = [
+      { type: 'text', text },
+      { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${photo.toString('base64')}` } }
+    ];
+  }
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({
+      model: process.env.HOSTEL_AI_MODEL?.trim() || 'gpt-4.1-mini',
+      store: false,
+      max_completion_tokens: 550,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: instructions }, { role: 'user', content }]
+    })
+  });
+  if (!response.ok) return null;
+  const result = await response.json();
+  return result.choices?.[0]?.message?.content;
+}
+
+export async function generateHostelJson(instructions, text, schema, photo) {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const openAiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!geminiKey && !openAiKey) return null;
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        model: process.env.HOSTEL_AI_MODEL?.trim() || 'gpt-4.1-mini',
-        store: false,
-        max_completion_tokens: 550,
-        response_format: { type: 'json_object' },
-        messages: [{ role: 'system', content: instructions }, { role: 'user', content }]
-      })
-    });
-    if (!response.ok) return null;
-    const result = await response.json();
-    const parsed = schema.safeParse(JSON.parse(result.choices?.[0]?.message?.content));
+    const content = geminiKey
+      ? await requestGemini(geminiKey, instructions, text, photo)
+      : await requestOpenAi(openAiKey, instructions, text, photo);
+    if (!content) return null;
+    const parsed = schema.safeParse(JSON.parse(content));
     return parsed.success ? parsed.data : null;
   } catch {
     // Keep provider bodies and user-submitted content out of application logs.
@@ -52,10 +93,7 @@ export async function analyzeMaintenanceComplaint({ subject, description, photo 
     'For an attached photo, describe only visible signs of damage in English (550 characters max) and state if no damage is visible or the image is unclear. Do not infer the cause or certify safety.',
     'When no image is attached, return an empty string for damage.'
   ].join(' ');
-  const content = [{ type: 'text', text: JSON.stringify({ subject, description }) }];
-  if (photo) {
-    content.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${photo.toString('base64')}` } });
-  }
-  const analysis = await generateHostelJson(instructions, content, analysisSchema);
+  const text = JSON.stringify({ subject, description });
+  const analysis = await generateHostelJson(instructions, text, analysisSchema, photo);
   return analysis && { ...analysis, damage: photo ? analysis.damage : '' };
 }
