@@ -2,6 +2,7 @@ import { formErrorMessage } from './formErrors.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api/client.js';
 import { markNotificationRead } from './api/notifications.js';
+import ComplaintEvidence from './ComplaintEvidence.jsx';
 
 const categories = ['Electricity', 'Water / Plumbing', 'Furniture', 'Washroom / Toilet', 'Cleaning', 'Other'];
 const statuses = ['Pending', 'In Progress', 'Resolved'];
@@ -136,6 +137,7 @@ export default function MaintenanceComplaints({ role }) {
         {selected.assignedWarden && <div><b>Assigned warden</b><p>{selected.assignedWarden.fullName} · {selected.assignedWarden.registrationNumber}</p></div>}
         {selected.updatedBy && <div><b>Last handled by</b><p>{selected.updatedBy.fullName} · {selected.updatedBy.role}</p></div>}
       </div>
+      <ComplaintEvidence key={selected._id} complaint={selected} categories={categories} reload={() => load(true)} />
       <div className="complaint-action-form">
         <h4>Update complaint</h4>
         <div className="form-grid">

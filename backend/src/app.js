@@ -15,6 +15,8 @@ import messageRoutes from './routes/messages.js';
 import announcementRoutes from './routes/announcements.js';
 import hostelRuleRoutes from './routes/hostelRules.js';
 import profileRoutes from './routes/profile.js';
+import complaintEvidenceRoutes from './routes/complaintEvidence.js';
+import hostelAssistantRoutes from './routes/hostelAssistant.js';
 
 export function sanitizeErrorStack(error, req) {
   let stack = typeof error?.stack === 'string' ? error.stack : '';
@@ -76,6 +78,8 @@ export function createApp() {
   app.use('/api', hostelRuleRoutes);
   app.use('/api', feeRoutes);
   app.use('/api', roomRoutes);
+  app.use('/api', complaintEvidenceRoutes);
+  app.use('/api', hostelAssistantRoutes);
   app.use('/api/admin', adminRoutes);
 
   app.use((_req, res) => {

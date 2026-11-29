@@ -1,0 +1,41 @@
+.complaint-ai-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--color-text-secondary);
+}
+
+.complaint-ai-consent input[type="checkbox"] {
+  width: auto;
+  margin-top: 4px;
+  flex: 0 0 auto;
+}
+
+.complaint-photo-link {
+  display: inline-block;
+  margin-top: 5px;
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.complaint-photo {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 320px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-sunken);
+}
+
+.complaint-evidence {
+  padding: 14px;
+  margin-block: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+}
+
+.complaint-evidence h4 { margin-top: 0; }
+.complaint-evidence form { margin-top: 12px; }
+.complaint-evidence .btn { margin-top: 8px; }

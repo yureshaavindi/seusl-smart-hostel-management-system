@@ -13,6 +13,10 @@ import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { applyConfiguredRoomFees, configuredAcademicYear, publicPaymentSettings } from '../services/annualFees.js';
 import AnnualFeeObligation from '../models/AnnualFeeObligation.js';
+import { createHash } from 'node:crypto';
+import { normalizeComplaintPhoto, parseComplaintUpload } from '../services/complaintPhoto.js';
+import { runComplaintAnalysis } from '../services/complaintAnalysis.js';
+import { complaintCategories } from '../services/hostelAi.js';
 
 const router = Router();
 const validTypes = ['male', 'female'];
@@ -208,7 +212,7 @@ router.get('/admin/complaints', requireAuth, requireRole('admin'), async (req, r
       filter.villa = String(req.query.villa);
     }
     if (req.query.category) {
-      if (!['Electricity', 'Water / Plumbing', 'Furniture', 'Washroom / Toilet', 'Cleaning', 'Other'].includes(String(req.query.category))) return res.status(400).json({ success: false, message: 'Invalid complaint category.' });
+      if (!complaintCategories.includes(String(req.query.category))) return res.status(400).json({ success: false, message: 'Invalid complaint category.' });
       filter.category = String(req.query.category);
     }
     if (req.query.status && req.query.status !== 'all') {
@@ -356,7 +360,7 @@ router.get('/warden/complaints', requireAuth, requireRole('warden'), async (req,
       filter.status = String(req.query.status);
     }
     if (req.query.category) {
-      if (!['Electricity', 'Water / Plumbing', 'Furniture', 'Washroom / Toilet', 'Cleaning', 'Other'].includes(String(req.query.category))) return res.status(400).json({ success: false, message: 'Invalid complaint category.' });
+      if (!complaintCategories.includes(String(req.query.category))) return res.status(400).json({ success: false, message: 'Invalid complaint category.' });
       filter.category = String(req.query.category);
     }
     if (req.query.complaint) {
@@ -377,9 +381,10 @@ router.get('/warden/complaints', requireAuth, requireRole('warden'), async (req,
 });
 
 const complaintSchema = z.object({
-  category: z.enum(['Electricity', 'Water / Plumbing', 'Furniture', 'Washroom / Toilet', 'Cleaning', 'Other']),
+  category: z.enum(complaintCategories),
   subject: z.string().trim().min(3).max(150),
-  description: z.string().trim().min(5).max(1500)
+  description: z.string().trim().min(5).max(1500),
+  aiOptIn: z.boolean().optional().default(false)
 }).strict();
 const complaintSubmissionKeySchema = z.string().uuid();
 
@@ -387,12 +392,14 @@ function sameComplaintSubmission(complaint, studentId, data) {
   return String(complaint.student) === String(studentId)
     && complaint.category === data.category
     && complaint.subject === data.subject
-    && complaint.description === data.description;
+    && complaint.description === data.description
+    && Boolean(complaint.aiOptIn) === data.aiOptIn
+    && complaint.photoHash === data.photoHash;
 }
 
 async function findComplaintSubmissionReplay(idempotencyKey, studentId, data) {
   const existing = await MaintenanceComplaint.findOne({ submissionIdempotencyKey: idempotencyKey })
-    .select('+submissionIdempotencyKey')
+    .select('+submissionIdempotencyKey +photoHash')
     .lean();
   if (!existing) return null;
   if (!sameComplaintSubmission(existing, studentId, data)) {
@@ -410,25 +417,35 @@ router.get('/student/complaints', requireAuth, requireRole('student'), async (re
       student: req.user._id,
       ...(req.query.complaint ? { _id: req.query.complaint } : {})
     })
+      .select('-aiAnalysis -aiReview')
       .populate('actionHistory.actor', 'fullName role')
       .sort({ createdAt: -1 }).limit(100).lean();
     return res.json({ success: true, complaints });
   } catch (error) { return next(error); }
 });
 
-router.post('/student/complaints', requireAuth, requireRole('student'), async (req, res, next) => {
+router.post('/student/complaints', requireAuth, requireRole('student'), parseComplaintUpload, async (req, res, next) => {
   req.apiOperation = 'student-complaint-submit';
-  const parsed = complaintSchema.safeParse(req.body);
+  const body = req.body;
+  if (req.is('multipart/form-data') && (body?.aiOptIn === 'true' || body?.aiOptIn === 'false')) {
+    body.aiOptIn = body.aiOptIn === 'true';
+  }
+  const parsed = complaintSchema.safeParse(body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
   const idempotencyKey = complaintSubmissionKeySchema.safeParse(req.get('Idempotency-Key'));
   if (!idempotencyKey.success) {
     return res.status(400).json({ success: false, message: 'A valid Idempotency-Key UUID is required.' });
   }
+  const uploadedPhoto = req.file?.buffer;
+  const data = {
+    ...parsed.data,
+    ...(uploadedPhoto && { photoHash: createHash('sha256').update(uploadedPhoto).digest('hex') })
+  };
   try {
     req.apiStage = 'initialize complaint indexes';
     await MaintenanceComplaint.init();
     req.apiStage = 'check idempotent submission';
-    const replay = await findComplaintSubmissionReplay(idempotencyKey.data, req.user._id, parsed.data);
+    const replay = await findComplaintSubmissionReplay(idempotencyKey.data, req.user._id, data);
     if (replay?.conflict) {
       return res.status(409).json({ success: false, code: 'IDEMPOTENCY_KEY_REUSED', message: 'This submission key was already used for a different complaint.' });
     }
@@ -443,6 +460,14 @@ router.post('/student/complaints', requireAuth, requireRole('student'), async (r
     req.apiStage = 'find active room allocation';
     const allocation = await Allocation.findOne({ student: req.user._id, hostelType: req.user.hostelType, status: 'Active' }).lean();
     if (!allocation) return res.status(409).json({ success: false, message: 'An active room allocation is required to submit a maintenance complaint.' });
+    let photo;
+    if (uploadedPhoto) {
+      try {
+        photo = await normalizeComplaintPhoto(uploadedPhoto);
+      } catch {
+        return res.status(400).json({ success: false, message: 'Choose a valid JPEG, PNG, or WebP photo of up to 16 megapixels.' });
+      }
+    }
     req.apiStage = 'find assigned warden';
     const warden = await User.findOne({
       role: 'warden', status: 'Approved', isActive: true, isRemoved: { $ne: true },
@@ -457,7 +482,8 @@ router.post('/student/complaints', requireAuth, requireRole('student'), async (r
       await session.withTransaction(async () => {
         req.apiStage = 'save complaint';
         [complaint] = await MaintenanceComplaint.create([{
-          ...parsed.data,
+          ...data,
+          ...(photo && { photo, hasPhoto: true }),
           submissionIdempotencyKey: idempotencyKey.data,
           student: req.user._id,
           hostelType: allocation.hostelType,
@@ -487,11 +513,18 @@ router.post('/student/complaints', requireAuth, requireRole('student'), async (r
         if (notices.length) await PortalNotification.create(notices, { session, ordered: true });
       });
     } finally { await session.endSession(); }
-    return res.status(201).json({ success: true, complaint: { id: complaint.id, category: complaint.category, subject: complaint.subject, status: complaint.status, createdAt: complaint.createdAt } });
+    const result = { id: complaint.id, category: complaint.category, subject: complaint.subject, status: complaint.status, createdAt: complaint.createdAt };
+    res.status(201).json({ success: true, complaint: result });
+    if (data.aiOptIn) {
+      // The saved complaint and its notifications do not depend on model availability.
+      void runComplaintAnalysis({ _id: complaint._id }).catch(() => {
+        console.warn('[complaints] Could not save automated analysis; staff can retry.');
+      });
+    }
   } catch (error) {
     if (error?.code === 11000 && error?.keyPattern?.submissionIdempotencyKey) {
       try {
-        const replay = await findComplaintSubmissionReplay(idempotencyKey.data, req.user._id, parsed.data);
+        const replay = await findComplaintSubmissionReplay(idempotencyKey.data, req.user._id, data);
         if (replay?.complaint) {
           const complaint = replay.complaint;
           return res.json({

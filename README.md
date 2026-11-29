@@ -34,7 +34,8 @@ This is an independent portfolio and learning project, not an official universit
 | Administrator Applications view | Includes a legacy browser-local demonstration workflow; use Registrations for actual account approval and allocation |
 | Some settings, optional hostel-office contacts, and student profile editing | Browser-local demonstration state; not all settings control the API |
 | Online card checkout | Simulation only; no bank or payment gateway integration |
-| Email, SMS, push notifications, and complaint attachments | Not implemented; messages and notifications remain inside the website |
+| Complaint photos and AI review | Private image attachments and optional AI suggestions for staff review |
+| Email, SMS, and push notifications | Not implemented; messages and notifications remain inside the website |
 
 Use synthetic accounts and data when demonstrating the project. Browser-local settings do not replace backend environment configuration or database records.
 
@@ -153,7 +154,13 @@ The annual student contribution is the annual room fee divided by **standard cap
 
 Students with an active allocation submit a category, subject, and description. The server derives identity and room scope from the session and allocation. Assigned Wardens and Administrators receive in-app notifications.
 
-Staff can update complaint status and notes, with an action history retained for review. Students can track their own complaints. Legacy status labels remain readable. Complaint image uploads are not implemented.
+Staff can update complaint status and notes, with an action history retained for review. Students can track their own complaints. Legacy status labels remain readable. Students can attach one JPEG, PNG, or WebP image up to 3 MiB and 16 megapixels. The backend re-encodes the image without metadata and stores it in MongoDB. Only the complaint owner, staff assigned to the complaint’s hostel and villa, and administrators can retrieve it.
+
+### Hostel Assistant and Complaint AI
+
+- **Hostel Help** on the public site answers questions about registration, room availability, fees, account recovery, complaints, public rules and contacts. Live availability and fees come from existing database-backed public services. Without AI connectivity, the widget can still answer common questions using the built-in public guide.
+- **AI complaint analysis** runs after a student opts in and the complaint saves. The backend sends the subject, description and re-encoded photo, when present, to OpenAI. The model suggests a category, urgency and summary and describes visible damage. Administrators and the assigned hostel/villa staff can retry failed analysis and save a reviewed recommendation. The original category, status and action history remain under the existing workflow.
+- Set the backend-only `OPENAI_API_KEY` in `backend/.env` or your deployment's secret settings and restart the backend. The default model is `gpt-4.1-mini`; an override must support vision and JSON output. The backend needs HTTPS access to `api.openai.com`. Complaint submission and private photo access work without this key.
 
 ### Announcements, Rules, Messages, and Notifications
 
@@ -201,7 +208,7 @@ cp -n backend/.env.example backend/.env
 
 Create the file only if it does not already exist. Edit the local copy to supply the required configuration. The application server loads `backend/.env` relative to its own location, including when launched from the repository root.
 
-For Atlas, create a database user with appropriate limited permissions, configure Network Access for the development machine, and use a URI with an explicit database-name path. Use a private, random JWT signing secret of at least 32 characters. Never put database credentials or signing secrets in frontend code or `VITE_*` variables.
+For Atlas, create a database user with appropriate limited permissions, configure Network Access for the development machine, and use a URI with an explicit database-name path. Use a private, random JWT signing secret of at least 32 characters. Keep database credentials, signing secrets, and AI API keys on the backend.
 
 ### 3. Provision a New Empty Inventory Explicitly
 
@@ -241,6 +248,8 @@ Names and purposes only; no working credentials or secret values are included he
 | `PORT` | Backend listening port. |
 | `FRONTEND_ORIGINS` | Comma-separated allowed frontend origins. |
 | `STUDENT_REGISTRATION_REGEX` | Optional server-side student registration-number pattern. |
+| `OPENAI_API_KEY` | Optional backend-only API key for the public assistant and opt-in complaint analysis. |
+| `HOSTEL_AI_MODEL` | Optional OpenAI model override for text and image analysis. |
 | `ACADEMIC_YEAR` | Optional consecutive academic-year pair; otherwise derived from the current calendar year. |
 | `API_PROXY_TARGET` | Optional Vite development API target; supply to the frontend process. |
 | `ADMIN_NAME` | Administrator provisioning name. |
@@ -393,7 +402,6 @@ The following are proposals, not completed features:
 - Apply consistent assignment validation and account-aware abuse controls across remaining Warden and credential operations.
 - Add server-side session revocation and stronger recovery/identity-verification controls.
 - Introduce notification delivery retries and, if required, verified email or SMS delivery.
-- Add secure complaint attachment uploads with file validation and access controls.
 - Expand database integration coverage in CI against an isolated replica set.
 - Add automated mobile/browser accessibility and responsive-layout checks.
 - Integrate a real payment provider only as a separate, reviewed feature with verified callbacks and reconciliation; retain the simulated checkout as an explicitly labeled demo.

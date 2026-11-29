@@ -1,0 +1,81 @@
+#hostel-fees {
+  scroll-margin-top: 100px;
+}
+
+.hostel-assistant {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 30;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+
+.hostel-assistant-trigger {
+  box-shadow: 0 4px 18px var(--color-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hostel-assistant-panel {
+  width: min(365px, calc(100vw - 32px));
+  max-height: min(490px, calc(100dvh - 76px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 14px;
+  background: var(--color-surface);
+  box-shadow: 0 10px 34px var(--color-shadow);
+}
+
+.hostel-assistant-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.hostel-assistant-header h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.hostel-assistant-header p { margin: 0; color: var(--color-text-secondary); font-size: .82rem; }
+
+.hostel-assistant-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
+.hostel-assistant-content p { margin: 0; }
+.hostel-assistant-questions { display: flex; gap: 6px; flex-wrap: wrap; }
+.hostel-assistant-question,
+.hostel-assistant-reply {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--color-sunken);
+}
+
+.hostel-assistant-question { justify-self: end; max-width: 90%; background: var(--color-accent-soft); }
+.hostel-assistant-reply small { color: var(--color-text-secondary); }
+.hostel-assistant-reply p { margin: 4px 0 8px; white-space: pre-wrap; }
+.hostel-assistant-reply a { color: var(--color-link); display: inline-flex; align-items: center; gap: 4px; text-decoration: underline; }
+.hostel-assistant-reply dl { margin: 0 0 8px; }
+.hostel-assistant-reply dt { font-weight: 600; }
+.hostel-assistant-reply dd { margin: 0 0 4px; }
+
+.hostel-assistant-form {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.hostel-assistant-form input { flex: 1; min-width: 0; }
+.hostel-assistant-form .btn { padding: 9px 12px; }
+.hostel-assistant-privacy { margin: 0; padding: 8px 14px 12px; font-size: .75rem; color: var(--color-text-secondary); }
