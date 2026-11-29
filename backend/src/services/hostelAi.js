@@ -16,6 +16,10 @@ export function hostelAiConfigured() {
   return Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim());
 }
 
+function geminiErrorCode(value) {
+  return typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,59}$/.test(value) ? value : undefined;
+}
+
 async function requestGemini(key, instructions, text, photo) {
   const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
   const parts = [{ text }];
@@ -34,11 +38,22 @@ async function requestGemini(key, instructions, text, photo) {
       }
     })
   });
-  if (!response.ok) return null;
-  const result = await response.json();
-  return result.candidates?.[0]?.content?.parts
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    const status = geminiErrorCode(result?.error?.status);
+    const reason = geminiErrorCode(result?.error?.details?.find(item => item?.reason)?.reason);
+    console.warn(['[ai] Gemini HTTP', response.status, status, reason].filter(Boolean).join(' '));
+    return null;
+  }
+  const candidate = result?.candidates?.[0];
+  const content = candidate?.content?.parts
     ?.filter(part => !part.thought && typeof part.text === 'string')
     .map(part => part.text).join('');
+  if (!content) {
+    const reason = geminiErrorCode(result?.promptFeedback?.blockReason || candidate?.finishReason);
+    console.warn(['[ai] Gemini returned no answer.', reason].filter(Boolean).join(' '));
+  }
+  return content;
 }
 
 async function requestOpenAi(key, instructions, text, photo) {
@@ -77,8 +92,9 @@ export async function generateHostelJson(instructions, text, schema, photo) {
     if (!content) return null;
     const parsed = schema.safeParse(JSON.parse(content));
     return parsed.success ? parsed.data : null;
-  } catch {
+  } catch (error) {
     // Keep provider bodies and user-submitted content out of application logs.
+    if (geminiKey) console.warn(`[ai] Gemini request failed: ${error.name === 'TimeoutError' ? 'timeout' : 'request or JSON error'}`);
     return null;
   }
 }
