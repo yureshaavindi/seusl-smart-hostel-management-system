@@ -33,8 +33,7 @@ async function requestGemini(key, instructions, text, photo) {
       contents: [{ role: 'user', parts }],
       generationConfig: {
         responseMimeType: 'application/json',
-        maxOutputTokens: 2048,
-        ...(model === 'gemini-3.8-flash' && { thinkingConfig: { thinkingLevel: 'MINIMAL' } })
+        maxOutputTokens: 2048
       }
     })
   });
@@ -42,7 +41,16 @@ async function requestGemini(key, instructions, text, photo) {
   if (!response.ok) {
     const status = geminiErrorCode(result?.error?.status);
     const reason = geminiErrorCode(result?.error?.details?.find(item => item?.reason)?.reason);
-    console.warn(['[ai] Gemini HTTP', response.status, status, reason].filter(Boolean).join(' '));
+    const message = typeof result?.error?.message === 'string' ? result.error.message : '';
+    const hint = [
+      [/api key/i, 'key'],
+      [/location|country|region/i, 'region'],
+      [/thinking/i, 'thinking configuration'],
+      [/model/i, 'model'],
+      [/mime|schema|json/i, 'response format'],
+      [/quota|billing/i, 'quota or billing']
+    ].find(([pattern]) => pattern.test(message))?.[1];
+    console.warn(['[ai] Gemini HTTP', response.status, status, reason, hint].filter(Boolean).join(' '));
     return null;
   }
   const candidate = result?.candidates?.[0];
