@@ -554,7 +554,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     if (user.isRemoved || user.status === 'Suspended' || !user.isActive) return res.status(403).json({ success: false, code: 'ACCOUNT_INACTIVE', message: 'This account is inactive. Contact the hostel office.' });
     if (user.role !== 'admin' && !['male', 'female'].includes(user.hostelType)) return res.status(403).json({ success: false, code: 'HOSTEL_ASSIGNMENT_REQUIRED', message: 'This legacy account needs an explicit hostel assignment before portal access can be enabled.' });
     if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-      return res.status(503).json({ success: false, message: 'Authentication is not configured on the server.' });
+      return res.status(503).json({ success: false, code: 'AUTH_NOT_CONFIGURED', message: 'Authentication is not configured on the server.' });
     }
     const token = jwt.sign({ sub: user.id, role: user.role, ver: user.tokenVersion ?? 0 }, process.env.JWT_SECRET, {
       expiresIn: '8h', issuer: 'seusl-hostel-api', audience: 'seusl-hostel-web'

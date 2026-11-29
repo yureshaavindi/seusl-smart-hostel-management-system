@@ -1,4 +1,5 @@
 export const SERVER_ERROR = 'Something went wrong. Please try again.';
+const ORIGIN_ERROR = 'This site is not authorized to connect to the hostel API. Contact the hostel administrator.';
 export const NETWORK_ERROR = 'Unable to connect. Please check your internet connection and try again.';
 export const fieldMessages = {
   name: 'Please enter your full name.', fullName: 'Please enter your full name.',
@@ -146,6 +147,10 @@ export function safeFieldMessage(field, message) {
 }
 
 export function safeApiMessage(status, message, code) {
+  if (status === 503 && code === 'DATABASE_UNAVAILABLE') return 'The hostel database is temporarily unavailable. Try again shortly.';
+  if (status === 503 && code === 'INVENTORY_NOT_PROVISIONED') return 'Room inventory has not been set up. Contact the hostel administrator.';
+  if (status === 503 && code === 'AUTH_NOT_CONFIGURED') return 'Sign-in is temporarily unavailable. Contact the hostel administrator.';
+  if (status === 403 && (message === 'Request origin is not allowed.' || message === ORIGIN_ERROR)) return ORIGIN_ERROR;
   if (status >= 500) return SERVER_ERROR;
   if (status === 429) return 'Too many attempts. Please wait before trying again.';
   if (code === 'ROOM_UNAVAILABLE') return fieldMessages.room;

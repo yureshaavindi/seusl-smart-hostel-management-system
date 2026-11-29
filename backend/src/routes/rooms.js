@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { normalizeComplaintPhoto, parseComplaintUpload } from '../services/complaintPhoto.js';
 import { runComplaintAnalysis } from '../services/complaintAnalysis.js';
 import { complaintCategories } from '../services/hostelAi.js';
+import { getDatabaseState } from '../config/database.js';
 
 const router = Router();
 const validTypes = ['male', 'female'];
@@ -91,7 +92,18 @@ router.get('/public/wardens/contact', publicWardenContactLimiter, async (req, re
   } catch (error) { return next(error); }
 });
 
-router.get('/public/rooms', async (req, res, next) => {
+function requirePublicInventoryDatabase(_req, res, next) {
+  if (getDatabaseState() !== 'connected') {
+    return res.status(503).json({
+      success: false,
+      code: 'DATABASE_UNAVAILABLE',
+      message: 'Room and fee data are temporarily unavailable.'
+    });
+  }
+  return next();
+}
+
+router.get('/public/rooms', requirePublicInventoryDatabase, async (req, res, next) => {
   try {
     const hostelType = req.query.hostelType ? selectedType(String(req.query.hostelType)) : null;
     if (req.query.hostelType && !hostelType) return res.status(400).json({ success: false, message: 'hostelType must be male or female.' });
@@ -105,7 +117,7 @@ router.get('/public/rooms', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-router.get('/public/payment-settings', async (req, res, next) => {
+router.get('/public/payment-settings', requirePublicInventoryDatabase, async (req, res, next) => {
   try {
     const settings = await publicPaymentSettings();
     return res.json({ success: true, academicYear: settings[0]?.academicYear, settings });
@@ -464,7 +476,8 @@ router.post('/student/complaints', requireAuth, requireRole('student'), parseCom
     if (uploadedPhoto) {
       try {
         photo = await normalizeComplaintPhoto(uploadedPhoto);
-      } catch {
+      } catch (error) {
+        if (error.code === 'PHOTO_PROCESSOR_UNAVAILABLE') return next(error);
         return res.status(400).json({ success: false, message: 'Choose a valid JPEG, PNG, or WebP photo of up to 16 megapixels.' });
       }
     }

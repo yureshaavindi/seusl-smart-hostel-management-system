@@ -111,6 +111,14 @@ test('public warden lookup validates selection before database access', async ()
   }
 });
 
+test('public rooms and fees report database downtime before querying inventory', async () => {
+  for (const path of ['/api/public/rooms', '/api/public/payment-settings']) {
+    const response = await fetch(baseUrl + path);
+    assert.equal(response.status, 503, path);
+    assert.equal((await response.json()).code, 'DATABASE_UNAVAILABLE');
+  }
+});
+
 test('login reports database unavailability as a retryable service error', async () => {
   const response = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

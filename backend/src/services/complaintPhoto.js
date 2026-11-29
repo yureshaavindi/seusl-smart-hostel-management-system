@@ -1,5 +1,4 @@
 import multer from 'multer';
-import sharp from 'sharp';
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const upload = multer({
@@ -19,6 +18,10 @@ export function parseComplaintUpload(req, res, next) {
 }
 
 export async function normalizeComplaintPhoto(bytes) {
+  // The native image processor is only required when a photo is submitted.
+  const { default: sharp } = await import('sharp').catch(cause => {
+    throw Object.assign(new Error('Complaint image processor could not load.', { cause }), { code: 'PHOTO_PROCESSOR_UNAVAILABLE' });
+  });
   const photo = sharp(bytes, { limitInputPixels: 16_000_000, failOn: 'warning' });
   const { format, pages } = await photo.metadata();
   if (!['jpeg', 'png', 'webp'].includes(format) || pages > 1) throw new Error('Unsupported complaint photo');
