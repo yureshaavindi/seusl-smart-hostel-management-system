@@ -1,3 +1,4 @@
+import { isIPv4 } from 'node:net';
 import mongoose from 'mongoose';
 
 const states = {
@@ -12,6 +13,7 @@ let retryTimer;
 let connectingPromise;
 let retryEnabled = true;
 let reconnectUri;
+let checkedRailwayIp = false;
 
 export function inspectMongoUri(uri = process.env.MONGODB_URI) {
   if (!uri?.trim()) return { configured: false, valid: false };
@@ -60,7 +62,30 @@ function describeConnectionFailure(error) {
 }
 
 function logConnectionFailure(error, context) {
-  console.error(`[database] ${context}`, describeConnectionFailure(error));
+  const details = describeConnectionFailure(error);
+  console.error(`[database] ${context}`, details);
+  const messages = [details.message, ...details.causes.map(cause => cause.message)];
+  if (!checkedRailwayIp && process.env.RAILWAY_DEPLOYMENT_ID && reconnectUri?.startsWith('mongodb+srv://') &&
+      messages.some(message => /alert number 80|tlsv1 alert internal error/i.test(message))) {
+    checkedRailwayIp = true;
+    void logRailwayOutboundIp();
+  }
+}
+
+async function logRailwayOutboundIp() {
+  // Atlas can reject TLS if the deployment's outbound IP changed. Log the IP
+  // once in Railway diagnostics so the project owner can update the access list.
+  try {
+    const response = await fetch('https://api.ipify.org', {
+      signal: AbortSignal.timeout(3000),
+      redirect: 'error'
+    });
+    if (!response.ok) return;
+    const address = (await response.text()).trim();
+    if (isIPv4(address)) console.info(`[database] Railway outbound IPv4: ${address}`);
+  } catch {
+    // A diagnostics lookup must not affect database reconnection.
+  }
 }
 
 function scheduleReconnect() {
