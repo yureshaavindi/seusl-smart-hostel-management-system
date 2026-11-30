@@ -5,24 +5,24 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
-test('shared brand uses the supplied emblem, accessible text, and matching PNG favicon', async () => {
+test('shared brand uses the demo icon, accessible text, and matching PNG favicon', async () => {
   const vite = await createServer({ server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', logLevel: 'error' });
   try {
     const { default: Brand } = await vite.ssrLoadModule('/src/HostelBrand.jsx');
     const html = renderToStaticMarkup(React.createElement(Brand));
-    assert.match(html, /src="\/images\/seusl-hostels-logo\.png"/);
-    assert.match(html, /alt="SEUSL Hostels university-style emblem"/);
-    assert.match(html, /SEUSL Hostels/);
-    assert.match(html, /Smart Living, Simplified Management/);
+    assert.match(html, /src="\/images\/hostel-icon\.png"/);
+    assert.match(html, /alt=""/);
+    assert.match(html, /Maple Grove Hostels/);
+    assert.match(html, /Hostel management demo/);
     assert.doesNotMatch(html, /<svg/);
-    const icon = fs.readFileSync(new URL('../public/images/seusl-hostels-logo.png', import.meta.url));
+    const icon = fs.readFileSync(new URL('../public/images/hostel-icon.png', import.meta.url));
     assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
     const document = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-    assert.match(document, /<link rel="icon" type="image\/png" href="\/images\/seusl-hostels-logo\.png"\/>/);
+    assert.match(document, /<link rel="icon" type="image\/png" href="\/images\/hostel-icon\.png"\/>/);
   } finally { await vite.close(); }
 });
 
-test('authenticated Student, Sub-Warden and Admin shells all render the shared emblem', async () => {
+test('authenticated Student, Sub-Warden and Admin shells all render the shared demo icon', async () => {
   const previousWindow = globalThis.window, previousStorage = globalThis.localStorage;
   let role = 'student', firstBoolean;
   globalThis.__brandShellHooks = {
@@ -47,8 +47,8 @@ test('authenticated Student, Sub-Warden and Admin shells all render the shared e
       globalThis.window = { location: { pathname: `/${role}/dashboard`, search: '' }, history: { pushState() {} } };
       const html = renderToStaticMarkup(React.createElement(App));
       assert.match(html, /class="brand"/);
-      assert.match(html, /src="\/images\/seusl-hostels-logo\.png"/);
-      assert.match(html, /Smart Living, Simplified Management/);
+      assert.match(html, /src="\/images\/hostel-icon\.png"/);
+      assert.match(html, /Hostel management demo/);
       assert.match(html, /Appearance: System Default/);
       assert.doesNotMatch(html, /Checking your secure session/);
     }

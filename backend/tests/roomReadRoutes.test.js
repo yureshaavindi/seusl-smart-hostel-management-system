@@ -53,9 +53,17 @@ function readFixture(t, snapshot = { rooms, allocations }) {
 for (const path of ['/public/rooms', '/admin/rooms', '/warden/rooms', '/admin/dashboard/summary', '/warden/dashboard/summary', '/public/wardens/contact-options', '/public/wardens/contact']) {
   test(`${path} is read-only and returns its existing response structure`, async t => {
     readFixture(t);
+    if (path === '/public/wardens/contact') {
+      t.mock.method(User, 'findOne', () => { throw new Error('Public demo lookup must not read warden accounts'); });
+    }
     const result = await invoke(roomRoutes, path, { query: path === '/public/wardens/contact' ? { hostelType: 'female', villa: '1' } : {} });
     assert.equal(result.status, 200);
     assert.equal(result.body.success, true);
+    if (path === '/public/wardens/contact') {
+      assert.deepEqual(result.body.warden, {
+        demo: true, fullName: 'Demo Warden', phone: '000 000 0000', hostelType: 'female', villa: 'Villa 1'
+      });
+    }
     if (result.body.rooms) {
       assert.equal(result.body.rooms[0].occupiedBeds, 1);
       assert.equal(result.body.rooms[0].availableBeds, 3);

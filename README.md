@@ -1,4 +1,4 @@
-# SEUSL Smart University Hostel Management System
+# Maple Grove Hostels
 
 ## Overview
 
@@ -32,7 +32,7 @@ This is an independent portfolio and learning project, not an official universit
 | Warden profile updates | MongoDB-backed updates to permitted contact/profile fields |
 | Reports and CSV export | Browser-local demonstration data; not an authoritative financial or occupancy report |
 | Administrator Applications view | Includes a legacy browser-local demonstration workflow; use Registrations for actual account approval and allocation |
-| Some settings, optional hostel-office contacts, and student profile editing | Browser-local demonstration state; not all settings control the API |
+| Some settings and student profile editing | Browser-local demonstration state; not all settings control the API |
 | Online card checkout | Simulation only; no bank or payment gateway integration |
 | Complaint photos and AI review | Private image attachments and optional AI suggestions for staff review |
 | Email, SMS, and push notifications | Not implemented; messages and notifications remain inside the website |
@@ -172,7 +172,7 @@ Staff can update complaint status and notes, with an action history retained for
 - Notifications support marking one/all read and clearing a recipient's history. Opening the dropdown alone does not mark notifications read; accessible links open the relevant record.
 - Notifications are in-app records, not email, SMS, or push messages.
 
-Public Warden contact lookup displays only approved, active accounts whose phone number has been explicitly approved for public display. University-wide contacts are distinguished from optional hostel-specific contacts. The public Contact Us page has no general enquiry form; Administrators can still review existing contact enquiries. Emergency links open the phone dialer; the application does not dispatch emergency services or share a location.
+The public Contact Us page and warden lookup show fictional contact details. Signed-in students can message their assigned warden. Nearby Places uses browser location after consent and opens an approximate area in Google Maps. Emergency links open the phone dialer.
 
 ### Password Changes and Recovery
 

@@ -10,7 +10,7 @@ test('Admin Settings no longer exposes the localStorage-only annual fee editor',
   assert.match(settingsCase, /Admin Dashboard → Payment Settings/);
   assert.doesNotMatch(settingsCase, /annual room fee · LKR/);
   assert.doesNotMatch(settingsCase, /settings\.fees\?\./);
-  assert.match(settingsCase, /public contact information/i);
+  assert.doesNotMatch(settingsCase, /public contact information/i);
 });
 
 test('Home fee settings refresh on demand and periodically without replacing valid data on failure', () => {

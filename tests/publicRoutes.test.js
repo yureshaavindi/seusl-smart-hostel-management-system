@@ -10,7 +10,7 @@ test('public pages and demo dashboards render without a blank screen', async () 
   const vite = await createServer({ server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true, include: [] }, appType: 'custom', logLevel: 'error' });
   try {
     const { default: App } = await vite.ssrLoadModule('/src/App.jsx');
-    const routes = ['/', '/about', '/rooms', '/how-to-use', '/contact', '/emergency', '/register', '/register/student', '/register/warden', '/register/submitted', '/login', '/forgot-password', '/admin-recovery', '/reset-password', '/student/dashboard', '/student/applications', '/student/messages', '/warden/dashboard', '/warden/rooms', '/warden/messages', '/admin/dashboard', '/admin/registrations', '/admin/password-reset-requests', '/student/profile', '/warden/profile', '/admin/profile', '/admin/registration-number-requests'];
+    const routes = ['/', '/about', '/rooms', '/how-to-use', '/contact', '/nearby', '/emergency', '/register', '/register/student', '/register/warden', '/register/submitted', '/login', '/forgot-password', '/admin-recovery', '/reset-password', '/student/dashboard', '/student/applications', '/student/messages', '/warden/dashboard', '/warden/rooms', '/warden/messages', '/admin/dashboard', '/admin/registrations', '/admin/password-reset-requests', '/student/profile', '/warden/profile', '/admin/profile', '/admin/registration-number-requests'];
     const htmlByRoute = new Map();
     for (const path of routes) {
       window.location.pathname = path;
@@ -18,8 +18,8 @@ test('public pages and demo dashboards render without a blank screen', async () 
       if (/^\/(student|warden|admin)(?:\/|$)/.test(path)) assert.match(html, /Checking your secure session/);
       else {
         assert.ok(html.length > 500, `${path} should render visible content`);
-        assert.match(html, /src="\/images\/seusl-hostels-logo\.png"/, `${path} uses the shared public brand`);
-        assert.match(html, /Smart Living, Simplified Management/);
+        assert.match(html, /Maple Grove Hostels/, `${path} uses the shared demo brand`);
+        assert.doesNotMatch(html, /South Eastern University|SEUSL Hostels|seu\.ac\.lk|University Park|Oluvil/i);
         assert.match(html, /Appearance: System Default/);
       }
       htmlByRoute.set(path, html);
@@ -40,14 +40,13 @@ test('public pages and demo dashboards render without a blank screen', async () 
     assert.match(htmlByRoute.get('/reset-password'), /Update Password/);
     assert.doesNotMatch(htmlByRoute.get('/rooms'), /A\. Perera|F\. Nazeera|SEU\/IS\/21\/ICT\/10[12]/);
     assert.match(htmlByRoute.get('/emergency'), /tel:1990/);
-    assert.match(htmlByRoute.get('/contact'), /South Eastern University of Sri Lanka/);
-    assert.match(htmlByRoute.get('/contact'), /tel:\+94672255062/);
-    assert.doesNotMatch(htmlByRoute.get('/contact'), /Office of the Vice Chancellor|vcseu@seu\.ac\.lk|\+94 67 2255138/);
-    assert.match(htmlByRoute.get('/contact'), /registrar@seu\.ac\.lk/);
-    assert.match(htmlByRoute.get('/contact'), /tel:\+94672255168/);
-    assert.match(htmlByRoute.get('/contact'), /google\.com\/maps\/search/);
-    assert.match(htmlByRoute.get('/contact'), /https:\/\/www\.seu\.ac\.lk/);
-    assert.match(htmlByRoute.get('/contact'), /Contact Your Warden/);
+    assert.match(htmlByRoute.get('/contact'), /office@maplegrove\.example/);
+    assert.match(htmlByRoute.get('/contact'), /Sample Lane/);
+    assert.match(htmlByRoute.get('/contact'), /Demo Warden Directory/);
+    assert.doesNotMatch(htmlByRoute.get('/contact'), /tel:|mailto:/);
+    assert.match(htmlByRoute.get('/nearby'), /Use my location/);
+    assert.match(htmlByRoute.get('/nearby'), /google\.com\/maps\/search/);
+    assert.doesNotMatch(htmlByRoute.get('/nearby'), /<iframe/);
     assert.match(htmlByRoute.get('/contact'), /Select hostel type/);
     assert.match(htmlByRoute.get('/contact'), /Select villa/);
     assert.doesNotMatch(htmlByRoute.get('/contact'), /Send a message|HOSTEL SYSTEM ENQUIRY|contact-message-form/);

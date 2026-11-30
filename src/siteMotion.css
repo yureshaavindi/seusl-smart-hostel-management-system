@@ -1,0 +1,77 @@
+.demo-contact-details {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0 0;
+}
+
+.demo-contact-details > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) 2fr;
+  gap: 10px;
+}
+
+.demo-contact-details dt, .nearby-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-contact-details dt { font-weight: 600; }
+.demo-contact-details dd { margin: 0; overflow-wrap: anywhere; }
+
+.nearby-panel {
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+
+.nearby-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.nearby-heading h2 { margin: 0; }
+.nearby-heading p { margin: 8px 0 0; }
+.nearby-heading .btn { flex-shrink: 0; }
+.nearby-map {
+  display: block;
+  width: 100%;
+  height: clamp(300px, 52vw, 465px);
+  margin-top: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.nearby-searches { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 20px; }
+.nearby-searches a { text-decoration: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .public-hero-copy, .public-page > .page-heading, .nearby-map {
+    animation: page-enter 320ms ease-out both;
+  }
+
+  :is(.public-villa, .room-card, .role-cards > a, .facility-grid > article) {
+    transition: transform 170ms ease, box-shadow 170ms ease;
+  }
+
+  :is(.public-villa, .room-card, .role-cards > a, .facility-grid > article):focus-within {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 20px var(--color-shadow);
+  }
+
+  @media (hover: hover) {
+    :is(.public-villa, .room-card, .role-cards > a, .facility-grid > article):hover {
+      transform: translateY(-3px);
+      box-shadow: 0 9px 20px var(--color-shadow);
+    }
+  }
+
+  @keyframes page-enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
