@@ -15,6 +15,7 @@ import HostelPaymentSetting from '../models/HostelPaymentSetting.js';
 import { cancelAnnualFeeObligation, configuredAcademicYear, ensureDefaultPaymentSettings, initializeAnnualFeeModels, syncAnnualFeeObligation } from '../services/annualFees.js';
 import { hostelTypeForGender, isHostelPolicyCompatible } from '../services/hostelSections.js';
 import { readRoomAvailability, allocationConflict } from '../services/roomAvailability.js';
+import { deliverPendingWardenMessages } from '../services/wardenMessageDelivery.js';
 import { getDatabaseState } from '../config/database.js';
 
 const router = Router();
@@ -362,6 +363,7 @@ router.patch('/users/:id/warden-contact', async (req, res, next) => {
         $set: { warden: warden._id, assignedBy: req.user._id }
       }, { new: true, runValidators: true, session });
       if (!room) throw new Error('Dedicated warden room is not initialized for this villa.');
+      await deliverPendingWardenMessages(warden, session);
       result = {
         kind: 'updated',
         warden: {
@@ -709,6 +711,7 @@ router.patch('/registrations/:id/review', async (req, res, next) => {
           active: true
         }, { $set: { warden: registration._id, assignedBy: req.user._id } }, { new: true, session });
         if (!wardenRoom) throw new Error('Dedicated warden room is not initialized for this villa.');
+        await deliverPendingWardenMessages(registration, session);
       }
       req.apiStage = 'write registration approval audit log';
       await AuditLog.create([{ actor: req.user._id, target: registration._id, action: 'registration-approved', metadata: { role: registration.role, hostelType: registration.hostelType, roomId: allocation?.roomId || null, bedNumber: allocation?.bedNumber || null } }], { session });

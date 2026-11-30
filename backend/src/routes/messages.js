@@ -13,9 +13,10 @@ import PortalNotification from '../models/PortalNotification.js';
 import PasswordResetRequest from '../models/PasswordResetRequest.js';
 import RegistrationNumberChangeRequest from '../models/RegistrationNumberChangeRequest.js';
 import User from '../models/User.js';
-import WardenMessage from '../models/WardenMessage.js';
+import WardenMessage, { pendingWardenAssignment } from '../models/WardenMessage.js';
 import WardenRoom from '../models/WardenRoom.js';
 import { visibleAnnouncementQuery } from '../services/announcementVisibility.js';
+import { newWardenMessageNotification } from '../services/wardenMessageDelivery.js';
 import { isVisibleRegistrationNotification } from '../services/notificationVisibility.js';
 
 const router = Router();
@@ -56,36 +57,44 @@ router.post('/student/messages', requireAuth, requireRole('student'), messageWri
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
   let session;
   try {
-    const allocation = await Allocation.findOne({
-      student: req.user._id, hostelType: req.user.hostelType, status: 'Active'
-    }).select('hostelType villa').lean();
-    if (!allocation) return res.status(409).json({ success: false, message: 'A confirmed hostel allocation is required to message your warden.' });
-    const warden = await User.findOne({
-      role: 'warden', status: 'Approved', isActive: true, isRemoved: { $ne: true },
-      hostelType: allocation.hostelType, assignedVilla: allocation.villa
-    }).select('_id').lean();
-    if (!warden) return res.status(409).json({ success: false, message: 'A warden is not currently assigned to your confirmed villa.' });
-
     session = await WardenMessage.startSession();
-    let conversation;
-    await session.withTransaction(async () => {
-      [conversation] = await WardenMessage.create([{
+    const result = await session.withTransaction(async () => {
+      const allocation = await Allocation.findOne({
+        student: req.user._id, hostelType: req.user.hostelType, status: 'Active'
+      }).select('hostelType villa').session(session).lean();
+      if (!allocation) return { status: 409, message: 'A confirmed hostel allocation is required to message your warden.' };
+
+      const warden = await User.findOne({
+        role: 'warden', status: 'Approved', isActive: true, isRemoved: { $ne: true },
+        hostelType: allocation.hostelType, assignedVilla: allocation.villa
+      }).select('_id').session(session).lean();
+      if (!warden) {
+        // Both operations write the villa's warden room, so a concurrent appointment
+        // retries with either the new warden or the newly queued message visible.
+        const room = await WardenRoom.updateOne(
+          { hostelType: allocation.hostelType, villa: allocation.villa, active: true },
+          { $inc: { messageRoutingVersion: 1 } },
+          { session, timestamps: false }
+        );
+        if (!room.matchedCount) return { status: 503, message: 'Messaging is temporarily unavailable for this villa.' };
+      }
+
+      const [conversation] = await WardenMessage.create([{
         student: req.user._id,
-        warden: warden._id,
+        warden: warden?._id ?? null,
         hostelType: allocation.hostelType,
         villa: allocation.villa,
+        status: warden ? 'New' : pendingWardenAssignment,
         subject: parsed.data.subject,
         messages: [{ sender: req.user._id, senderRole: 'student', text: parsed.data.message }]
       }], { session });
-      await PortalNotification.create([{
-        recipient: warden._id,
-        kind: 'student-warden-message',
-        title: 'New student message',
-        body: `New message from a student in ${allocation.villa}.`,
-        message: conversation._id
-      }], { session, ordered: true });
+      if (warden) {
+        await PortalNotification.create([newWardenMessageNotification(conversation, warden._id)], { session, ordered: true });
+      }
+      return { conversation };
     });
-    return res.status(201).json({ success: true, conversation: conversation.toObject() });
+    if (!result.conversation) return res.status(result.status).json({ success: false, message: result.message });
+    return res.status(201).json({ success: true, conversation: result.conversation.toObject() });
   } catch (error) { return next(error); }
   finally { await session?.endSession(); }
 });

@@ -6,6 +6,13 @@ import { apiRequest } from './api/client.js';
 
 const endpointFor = role => role === 'warden' ? '/warden/messages' : '/student/messages';
 const formatDate = value => new Date(value).toLocaleString();
+const pendingWardenAssignment = 'Pending Assignment';
+
+const messageSuggestions = [
+  { subject: 'Introduction', message: 'Hi, I’m a student in this villa. I wanted to introduce myself and ask if there’s anything I should know about the hostel. Thank you!' },
+  { subject: 'Room issue', message: 'Hi, I’d like to report an issue in my room. Could you let me know how I should arrange a repair? Thank you!' },
+  { subject: 'Hostel question', message: 'Hi, I have a question about staying at the hostel. Could you let me know who I should speak to? Thank you!' }
+];
 
 export default function PortalMessages({ role }) {
   const [conversations, setConversations] = useState([]);
@@ -111,15 +118,17 @@ export default function PortalMessages({ role }) {
 
   const send = async event => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || !assignment) return;
     setSaving('new');
     setError('');
     setNotice('');
     try {
-      await apiRequest('/student/messages', { method: 'POST', body: { subject, message } });
+      const { conversation } = await apiRequest('/student/messages', { method: 'POST', body: { subject, message } });
       setSubject('');
       setMessage('');
-      setNotice('Your message was sent to the warden assigned to your confirmed villa.');
+      setNotice(conversation.status === pendingWardenAssignment
+        ? 'Message saved. It will be delivered when a warden is assigned to your villa.'
+        : 'Your message was sent to the warden assigned to your confirmed villa.');
       await load();
     } catch (requestError) {
       setError(formErrorMessage(requestError));
@@ -164,26 +173,31 @@ export default function PortalMessages({ role }) {
     }
   };
 
-  const canMessage = Boolean(assignment?.warden);
   return <div className="portal-messages">
-    <div className="messages-heading"><div className="page-heading"><span className="public-eyebrow">{student ? 'PRIVATE STUDENT MESSAGES' : 'ASSIGNED VILLA INBOX'}</span><h2>{student ? 'Contact My Warden' : 'Student Messages'}</h2><p>{student ? 'Messages are delivered only to the warden assigned to your confirmed hostel and villa.' : 'This inbox contains only conversations for your assigned hostel and villa.'}</p></div></div>
+    <div className="messages-heading"><div className="page-heading"><span className="public-eyebrow">{student ? 'PRIVATE STUDENT MESSAGES' : 'ASSIGNED VILLA INBOX'}</span><h2>{student ? 'Contact My Warden' : 'Student Messages'}</h2><p>{student ? 'Send a private message to the warden for your confirmed hostel and villa.' : 'This inbox contains only conversations for your assigned hostel and villa.'}</p></div></div>
     {error && <p className="api-message error" role="alert">{error}</p>}
     {notice && <p className="api-message success" role="status">{notice}</p>}
     {unavailableTarget && <p className="empty" role="status">No message content was opened. Your other conversations remain available below.</p>}
     {student && assignment && <section className="assigned-warden-card">
       <div><span className="public-eyebrow">YOUR CONFIRMED ALLOCATION</span><h3>{assignment.hostelType === 'male' ? 'Male Hostel' : 'Female Hostel'} · {assignment.villa}</h3><p>{assignment.building ? `${assignment.building} · ` : ''}{assignment.roomNumber ? `Room ${assignment.roomNumber}` : assignment.roomId || 'Room details unavailable'}{assignment.floor !== undefined ? ` · Floor ${assignment.floor}` : ''}</p></div>
-      {assignment.warden ? <div className="assigned-warden-details"><b>{assignment.warden.fullName}</b><span>Warden room: {assignment.warden.roomNumber || 'Not assigned'}</span>{assignment.warden.phone ? <a className="btn" href={`tel:${assignment.warden.phone}`}>Call Warden · {assignment.warden.phone}</a> : <span className="muted">The warden's phone is not approved for public display.</span>}</div> : <p className="api-message">A warden is not currently assigned to this hostel and villa. You cannot send a message until an approved warden is assigned.</p>}
+      {assignment.warden ? <div className="assigned-warden-details"><b>{assignment.warden.fullName}</b><span>Warden room: {assignment.warden.roomNumber || 'Not assigned'}</span>{assignment.warden.phone ? <a className="btn" href={`tel:${assignment.warden.phone}`}>Call Warden · {assignment.warden.phone}</a> : <span className="muted">The warden's phone is not approved for public display.</span>}</div> : <p className="api-message">Your villa is awaiting a warden. You can send a message now and it will be delivered when a warden is assigned.</p>}
     </section>}
     {student && !loading && !error && !assignment && <p className="empty" role="status">You do not have a confirmed hostel allocation yet. Contact My Warden becomes available after an administrator confirms your room.</p>}
-    {student && canMessage && <ValidatedForm className="message-compose panel" onSubmit={send}>
+    {student && assignment && <ValidatedForm className="message-compose panel" onSubmit={send}>
       <h3><MessageCircle size={18}/> Send a message to your warden</h3>
+      <div className="actions" role="group" aria-label="Suggested messages">
+        {messageSuggestions.map(suggestion => <button className="btn outline tiny" type="button" key={suggestion.subject}
+          disabled={Boolean(saving)} onClick={() => { setSubject(suggestion.subject); setMessage(suggestion.message); }}>
+          {suggestion.subject}
+        </button>)}
+      </div>
       <label>Subject<input required minLength="2" maxLength="150" value={subject} onChange={event => setSubject(event.target.value)}/></label>
       <label>Message<textarea required maxLength="5000" rows="4" value={message} onChange={event => setMessage(event.target.value)}/></label>
-      <button className="btn" type="submit" disabled={saving === 'new'}>{saving === 'new' ? <><Clock3 size={15}/>Sending…</> : <><Send size={15}/>Send message</>}</button>
+      <button className="btn" type="submit" disabled={Boolean(saving)}>{saving === 'new' ? <><Clock3 size={15}/>Sending…</> : <><Send size={15}/>Send message</>}</button>
     </ValidatedForm>}
-    {loading ? <p className="empty">Loading saved messages…</p> : conversations.length === 0 ? <p className="empty">{student ? 'No conversations yet. Send a message above to contact your assigned warden.' : 'No student messages have been received.'}</p> : <div className="conversation-list">
+    {loading ? <p className="empty">Loading saved messages…</p> : conversations.length === 0 ? <p className="empty">{student ? 'No conversations yet.' : 'No student messages have been received.'}</p> : <div className="conversation-list">
       {conversations.map(conversation => <article id={`conversation-${conversation._id}`} className={`conversation-card ${conversation._id === targetConversationId ? 'conversation-target' : ''}`} key={conversation._id}>
-        <div className="conversation-heading"><div><h3>{conversation.subject}</h3><p>{student ? `Warden: ${conversation.warden?.fullName || 'Assigned warden'}` : `${conversation.student?.fullName || 'Student'} · ${conversation.student?.registrationNumber || 'Registration unavailable'} · ${conversation.hostelType === 'male' ? 'Male Hostel' : 'Female Hostel'} · ${conversation.villa}`}</p></div><div className="conversation-meta"><time>{formatDate(conversation.lastMessageAt)}</time>{!student && <span className={`message-read-badge ${conversation.wardenReadAt ? 'read' : 'unread'}`}>{conversation.wardenReadAt ? 'Read' : 'Unread'}</span>}<button className="btn tiny danger" type="button" disabled={saving === conversation._id} onClick={() => void deleteConversation(conversation)}><Trash2 size={14}/> Delete</button></div></div>
+        <div className="conversation-heading"><div><h3>{conversation.subject}</h3><p>{student ? (conversation.status === pendingWardenAssignment ? 'Waiting for a warden' : `Warden: ${conversation.warden?.fullName || 'Assigned warden'}`) : `${conversation.student?.fullName || 'Student'} · ${conversation.student?.registrationNumber || 'Registration unavailable'} · ${conversation.hostelType === 'male' ? 'Male Hostel' : 'Female Hostel'} · ${conversation.villa}`}</p></div><div className="conversation-meta"><time>{formatDate(conversation.lastMessageAt)}</time>{!student && <span className={`message-read-badge ${conversation.wardenReadAt ? 'read' : 'unread'}`}>{conversation.wardenReadAt ? 'Read' : 'Unread'}</span>}<button className="btn tiny danger" type="button" disabled={saving === conversation._id} onClick={() => void deleteConversation(conversation)}><Trash2 size={14}/> Delete</button></div></div>
         {!student && <div className="warden-student-details"><span>{conversation.student?.building ? `Building ${conversation.student.building} · ` : ''}{conversation.student?.floor !== null && conversation.student?.floor !== undefined ? `Floor ${conversation.student.floor} · ` : ''}{conversation.student?.roomNumber ? `Room ${conversation.student.roomNumber}` : conversation.student?.roomId || 'Room details unavailable'}</span>{conversation.student?.phone ? <a href={`tel:${conversation.student.phone}`}>Call student · {conversation.student.phone}</a> : <span>Student contact or current room details are unavailable.</span>}</div>}
         <div className="conversation-thread">{conversation.messages.map(item => <div className={`thread-message ${item.senderRole === role ? 'outgoing' : 'incoming'}`} key={item._id}><b>{item.senderRole === 'warden' ? (student ? conversation.warden?.fullName : 'You') : (student ? 'You' : conversation.student?.fullName || 'Student')}</b><p>{item.text}</p><time>{formatDate(item.createdAt)}</time></div>)}</div>
         {!student && !conversation.wardenReadAt && conversation.messages.at(-1)?.senderRole === 'student' && <button className="btn light tiny message-mark-read" type="button" disabled={saving === conversation._id} onClick={() => void markRead(conversation._id)}>{saving === conversation._id ? 'Marking…' : 'Mark as read'}</button>}

@@ -6,6 +6,7 @@ const wardenRoomSchema = new mongoose.Schema({
   roomNumber: { type: String, enum: ['V1', 'V2', 'V3', 'V4', 'V5'], required: true },
   warden: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   active: { type: Boolean, default: true, required: true },
+  messageRoutingVersion: { type: Number, select: false },
   assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true, versionKey: false });
 
