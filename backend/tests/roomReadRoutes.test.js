@@ -61,7 +61,7 @@ for (const path of ['/public/rooms', '/admin/rooms', '/warden/rooms', '/admin/da
     assert.equal(result.body.success, true);
     if (path === '/public/wardens/contact') {
       assert.deepEqual(result.body.warden, {
-        demo: true, fullName: 'Demo Warden', phone: '000 000 0000', hostelType: 'female', villa: 'Villa 1'
+        demo: true, fullName: 'Hostel Warden', phone: '000 000 0000', hostelType: 'female', villa: 'Villa 1'
       });
     }
     if (result.body.rooms) {

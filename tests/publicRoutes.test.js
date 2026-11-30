@@ -18,8 +18,9 @@ test('public pages and demo dashboards render without a blank screen', async () 
       if (/^\/(student|warden|admin)(?:\/|$)/.test(path)) assert.match(html, /Checking your secure session/);
       else {
         assert.ok(html.length > 500, `${path} should render visible content`);
-        assert.match(html, /Maple Grove Hostels/, `${path} uses the shared demo brand`);
-        assert.doesNotMatch(html, /South Eastern University|SEUSL Hostels|seu\.ac\.lk|University Park|Oluvil/i);
+        assert.match(html, /Smart university Hostel/, `${path} uses the shared brand`);
+        assert.match(html, /Smart living, simplified management/);
+        assert.doesNotMatch(html, /Maple Grove Hostels|Hostel management demo|South Eastern University|SEUSL Hostels|seu\.ac\.lk|University Park|Oluvil/i);
         assert.match(html, /Appearance: System Default/);
       }
       htmlByRoute.set(path, html);
@@ -40,9 +41,9 @@ test('public pages and demo dashboards render without a blank screen', async () 
     assert.match(htmlByRoute.get('/reset-password'), /Update Password/);
     assert.doesNotMatch(htmlByRoute.get('/rooms'), /A\. Perera|F\. Nazeera|SEU\/IS\/21\/ICT\/10[12]/);
     assert.match(htmlByRoute.get('/emergency'), /tel:1990/);
-    assert.match(htmlByRoute.get('/contact'), /office@maplegrove\.example/);
+    assert.match(htmlByRoute.get('/contact'), /office@smarthostel\.example/);
     assert.match(htmlByRoute.get('/contact'), /Sample Lane/);
-    assert.match(htmlByRoute.get('/contact'), /Demo Warden Directory/);
+    assert.match(htmlByRoute.get('/contact'), /Warden Directory/);
     assert.doesNotMatch(htmlByRoute.get('/contact'), /tel:|mailto:/);
     assert.match(htmlByRoute.get('/nearby'), /Use my location/);
     assert.match(htmlByRoute.get('/nearby'), /google\.com\/maps\/search/);

@@ -60,7 +60,7 @@ router.get('/public/wardens/contact', publicWardenContactLimiter, async (req, re
       success: true,
       warden: {
         demo: true,
-        fullName: 'Demo Warden',
+        fullName: 'Hostel Warden',
         phone: '000 000 0000',
         hostelType,
         villa

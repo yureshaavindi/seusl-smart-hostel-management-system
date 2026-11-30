@@ -15,9 +15,9 @@ export default function SiteFooter() {
     <div className="public-footer-inner">
       <div className="public-footer-sections">
         <section className="public-footer-information" aria-labelledby="footer-information-title">
-          <h2 id="footer-information-title">About the Demo</h2>
+          <h2 id="footer-information-title">About the Hostel</h2>
           <p className="public-footer-name">{hostelName}</p>
-          <p className="public-footer-description">A demo portal for hostel rooms, maintenance, and fees.</p>
+          <p className="public-footer-description">Manage hostel rooms, maintenance, and fees.</p>
         </section>
         <nav className="public-footer-navigation" aria-labelledby="footer-links-title">
           <h2 id="footer-links-title">Quick Links</h2>

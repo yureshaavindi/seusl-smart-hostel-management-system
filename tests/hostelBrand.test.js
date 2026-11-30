@@ -12,12 +12,13 @@ test('shared brand uses the demo icon, accessible text, and matching PNG favicon
     const html = renderToStaticMarkup(React.createElement(Brand));
     assert.match(html, /src="\/images\/hostel-icon\.png"/);
     assert.match(html, /alt=""/);
-    assert.match(html, /Maple Grove Hostels/);
-    assert.match(html, /Hostel management demo/);
+    assert.match(html, /Smart university Hostel/);
+    assert.match(html, /Smart living, simplified management/);
     assert.doesNotMatch(html, /<svg/);
     const icon = fs.readFileSync(new URL('../public/images/hostel-icon.png', import.meta.url));
     assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
     const document = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    assert.match(document, /<title>Smart university Hostel<\/title>/);
     assert.match(document, /<link rel="icon" type="image\/png" href="\/images\/hostel-icon\.png"\/>/);
   } finally { await vite.close(); }
 });
@@ -48,7 +49,8 @@ test('authenticated Student, Sub-Warden and Admin shells all render the shared d
       const html = renderToStaticMarkup(React.createElement(App));
       assert.match(html, /class="brand"/);
       assert.match(html, /src="\/images\/hostel-icon\.png"/);
-      assert.match(html, /Hostel management demo/);
+      assert.match(html, /Smart university Hostel/);
+      assert.match(html, /Smart living, simplified management/);
       assert.match(html, /Appearance: System Default/);
       assert.doesNotMatch(html, /Checking your secure session/);
     }

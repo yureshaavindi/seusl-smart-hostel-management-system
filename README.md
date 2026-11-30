@@ -1,4 +1,4 @@
-# Maple Grove Hostels
+# Smart university Hostel
 
 ## Overview
 

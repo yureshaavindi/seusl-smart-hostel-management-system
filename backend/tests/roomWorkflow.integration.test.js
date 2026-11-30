@@ -282,7 +282,7 @@ test('approval atomically allocates rooms and keeps access scoped', { skip: !pro
     const demoContact = await request(wardenContactPath);
     assert.equal(demoContact.status, 200);
     assert.deepEqual(demoContact.data.warden, {
-      demo: true, fullName: 'Demo Warden', phone: '000 000 0000', hostelType: 'female', villa: testVilla
+      demo: true, fullName: 'Hostel Warden', phone: '000 000 0000', hostelType: 'female', villa: testVilla
     });
     const wardenEditBody = { phone: '+94770000123', hostelType: 'female', assignedVilla: testVilla, publicPhoneApproved: true };
     const savedWardenSettings = await request(`/admin/users/${warden.id}/warden-contact`, { method: 'PATCH', cookie: adminLogin.cookie, body: wardenEditBody });
