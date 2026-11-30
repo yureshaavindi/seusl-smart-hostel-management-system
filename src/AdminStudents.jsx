@@ -92,7 +92,7 @@ export default function AdminStudents({ preset = {} }) {
           <label>Contact telephone<input type="tel" value={edit.phone} maxLength="30" disabled={!enabled} onChange={event => updateWardenEdit(user, 'phone', event.target.value)}/></label>
           <label>Assigned hostel<select value={edit.hostelType} disabled={!enabled} onChange={event => updateWardenEdit(user, 'hostelType', event.target.value)}><option value="">Select hostel</option><option value="male">Male Hostel</option><option value="female">Female Hostel</option></select></label>
           <label>Assigned villa<select value={edit.assignedVilla} disabled={!enabled} onChange={event => updateWardenEdit(user, 'assignedVilla', event.target.value)}><option value="">Select villa</option>{[1,2,3,4,5].map(number => <option key={number}>Villa {number}</option>)}</select></label>
-          <label className="warden-public-toggle"><input type="checkbox" checked={edit.publicPhoneApproved} disabled={!enabled} onChange={event => updateWardenEdit(user, 'publicPhoneApproved', event.target.checked)}/> Share phone with assigned students</label>
+          <label className="warden-public-toggle"><input type="checkbox" checked={edit.publicPhoneApproved} disabled={!enabled} onChange={event => updateWardenEdit(user, 'publicPhoneApproved', event.target.checked)}/> Approve public phone display</label>
           <button className="btn tiny" type="button" disabled={!enabled || savingWarden === user._id} onClick={() => void saveWardenContact(user)}>{savingWarden === user._id ? 'Saving…' : 'Save warden settings'}</button>
           {!enabled && <small className="subcell">Approve this warden before changing assignments or public contact settings.</small>}
         </article>;

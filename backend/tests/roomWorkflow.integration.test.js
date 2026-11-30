@@ -279,30 +279,32 @@ test('approval atomically allocates rooms and keeps access scoped', { skip: !pro
     wardenLogin = await request('/auth/login', { method: 'POST', body: { role: 'warden', registrationNumber: wardenReg, password: wardenPassword } });
     assert.equal(wardenLogin.status, 200, 'new warden password works');
     const wardenContactPath = `/public/wardens/contact?hostelType=female&villa=${villaNumber}`;
-    const demoContact = await request(wardenContactPath);
-    assert.equal(demoContact.status, 200);
-    assert.deepEqual(demoContact.data.warden, {
-      demo: true, fullName: 'Hostel Warden', phone: '000 000 0000', hostelType: 'female', villa: testVilla
-    });
+    const hiddenWardenContact = await request(wardenContactPath);
+    assert.equal(hiddenWardenContact.status, 200);
+    assert.equal(hiddenWardenContact.data.warden, null, 'warden phone is not public until approved for display');
     const wardenEditBody = { phone: '+94770000123', hostelType: 'female', assignedVilla: testVilla, publicPhoneApproved: true };
     const savedWardenSettings = await request(`/admin/users/${warden.id}/warden-contact`, { method: 'PATCH', cookie: adminLogin.cookie, body: wardenEditBody });
     assert.equal(savedWardenSettings.status, 200);
     const visibleWardenContact = await request(wardenContactPath);
     assert.equal(visibleWardenContact.status, 200);
-    assert.deepEqual(visibleWardenContact.data.warden, demoContact.data.warden);
+    assert.deepEqual(Object.keys(visibleWardenContact.data.warden).sort(), ['fullName', 'hostelType', 'phone', 'roomNumber', 'villa']);
+    assert.equal(visibleWardenContact.data.warden.fullName, warden.fullName);
+    assert.equal(visibleWardenContact.data.warden.phone, wardenEditBody.phone);
+    assert.equal(visibleWardenContact.data.warden.villa, testVilla);
+    assert.equal(visibleWardenContact.data.warden.roomNumber, `V${villaNumber}`);
     const assignedWardenRoom = await WardenRoom.findOne({ hostelType: 'female', villa: testVilla, warden: warden._id, active: true }).lean();
     assert.equal(assignedWardenRoom.roomNumber, `V${villaNumber}`);
     assert.equal((await request(`/admin/users/${warden.id}/warden-contact`, { method: 'PATCH', cookie: wardenLogin.cookie, body: wardenEditBody })).status, 403);
     const updatedWardenPhone = '+94770000124';
     const changedWardenSettings = await request(`/admin/users/${warden.id}/warden-contact`, { method: 'PATCH', cookie: adminLogin.cookie, body: { ...wardenEditBody, phone: updatedWardenPhone } });
     assert.equal(changedWardenSettings.status, 200);
-    assert.deepEqual((await request(wardenContactPath)).data.warden, demoContact.data.warden);
+    assert.equal((await request(wardenContactPath)).data.warden.phone, updatedWardenPhone);
     const disabledWardenContact = await request(`/admin/users/${warden.id}/warden-contact`, { method: 'PATCH', cookie: adminLogin.cookie, body: { ...wardenEditBody, phone: updatedWardenPhone, publicPhoneApproved: false } });
     assert.equal(disabledWardenContact.status, 200);
-    assert.deepEqual((await request(wardenContactPath)).data.warden, demoContact.data.warden);
+    assert.equal((await request(wardenContactPath)).data.warden, null, 'disabling public phone display hides the warden contact');
     const emptyWardenContact = await request(`/public/wardens/contact?hostelType=male&villa=${villaNumber}`);
     assert.equal(emptyWardenContact.status, 200);
-    assert.ok(emptyWardenContact.data.warden === null || emptyWardenContact.data.warden.demo === true);
+    assert.equal(emptyWardenContact.data.warden, null, 'the other hostel section does not expose a warden assigned to this villa');
     await request(`/admin/users/${warden.id}/warden-contact`, { method: 'PATCH', cookie: adminLogin.cookie, body: wardenEditBody });
     const messageStudentLogin = await request('/auth/login', { method: 'POST', body: { role: 'student', registrationNumber: student.registrationNumber, password: studentPassword } });
     assert.equal(messageStudentLogin.status, 200);
@@ -957,7 +959,7 @@ test('approval atomically allocates rooms and keeps access scoped', { skip: !pro
     assert.equal(profileUpdate.data.profile.phone, '+94770000126');
     assert.equal(profileUpdate.data.profile.assignedVilla, testVilla);
     assert.equal((await request(`/admin/users?role=warden&search=${encodeURIComponent(wardenReg)}`, { cookie: adminLogin.cookie })).data.users.find(item => item._id === warden.id).fullName, 'Updated Warden Name');
-    assert.deepEqual((await request(wardenContactPath)).data.warden, demoContact.data.warden);
+    assert.equal((await request(`/public/wardens/contact?hostelType=female&villa=${villaNumber}`)).data.warden.fullName, 'Updated Warden Name');
     assert.equal((await request('/auth/login', { method: 'POST', body: { role: 'warden', registrationNumber: wardenReg, password: wardenPassword } })).status, 200, 'profile edits do not affect registration-number login');
     assert.equal((await request('/warden/profile', {
       method: 'PATCH', cookie: wardenLogin.cookie,

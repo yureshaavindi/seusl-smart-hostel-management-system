@@ -42,6 +42,7 @@ router.get('/public/wardens/contact-options', publicWardenContactLimiter, async 
 });
 
 router.get('/public/wardens/contact', publicWardenContactLimiter, async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
   const hostelType = selectedType(String(req.query.hostelType || ''));
   const villaNumber = String(req.query.villa || '');
   if (!hostelType) return res.status(400).json({ success: false, message: 'hostelType must be male or female.' });
@@ -56,14 +57,37 @@ router.get('/public/wardens/contact', publicWardenContactLimiter, async (req, re
         message: 'This villa is not configured for the selected hostel type.'
       });
     }
+    const warden = await User.findOne({
+      role: 'warden',
+      hostelType,
+      assignedVilla: villa,
+      status: 'Approved',
+      isActive: true,
+      isRemoved: { $ne: true },
+      publicPhoneApproved: true,
+      phone: { $type: 'string', $ne: '' }
+    }).select('fullName phone hostelType assignedVilla').lean();
+    const wardenRoom = warden ? await WardenRoom.findOne({
+      hostelType,
+      villa,
+      warden: warden._id,
+      active: true
+    }).select('roomNumber').lean() : null;
+    if (!warden || !wardenRoom) {
+      return res.json({
+        success: true,
+        warden: null,
+        message: 'Warden contact details are not available yet or have not been approved for public display.'
+      });
+    }
     return res.json({
       success: true,
       warden: {
-        demo: true,
-        fullName: 'Hostel Warden',
-        phone: '000 000 0000',
-        hostelType,
-        villa
+        fullName: warden.fullName,
+        phone: warden.phone,
+        hostelType: warden.hostelType,
+        villa: warden.assignedVilla,
+        roomNumber: wardenRoom.roomNumber
       }
     });
   } catch (error) { return next(error); }

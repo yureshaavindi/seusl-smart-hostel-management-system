@@ -2,7 +2,7 @@ import { formValues, validateLogin } from './authValidation.js';
 import { serverFieldErrors } from './formErrors.js';
 import { formErrorMessage } from './formErrors.js';
 import ValidatedForm from './ValidatedForm.jsx';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, BedDouble, Building2, CheckCircle2, ChevronRight, Clock3, GraduationCap, Mail, MapPin, Phone, ShieldCheck, Users, Wrench, LifeBuoy } from 'lucide-react';
 import { apiRequest } from './api/client.js';
 import PublicRooms from './PublicRooms.jsx';
@@ -109,7 +109,7 @@ function RegistrationPreferencePage(){
   return <main className="public-page narrow-page"><div className="page-heading"><span className="public-eyebrow">PENDING APPLICATION</span><h1>Update room preference</h1><p>Verify with your registration number and password. Only your own pending application can be changed; this will not reserve a bed or approve the registration.</p></div><ValidatedForm className="public-form" onSubmit={submit}><label>University registration number<input name="registrationNumber" autoComplete="username" required value={registrationNumber} onChange={e=>setRegistrationNumber(e.target.value)}/></label><label>Password<PasswordInput name="password" aria-label="Password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label><label>Registered hostel section<select name="hostelType" required value={hostelType} onChange={e=>{setHostelType(e.target.value);setVilla('');setRoomId('')}}><option value="">Select section</option><option value="male">Male Hostel</option><option value="female">Female Hostel</option></select></label><label>Preferred villa<select name="preferredVilla" required disabled={!hostelType||loadingRooms} value={villa} onChange={e=>{setVilla(e.target.value);setRoomId('')}}><option value="">{loadingRooms?'Loading villas…':'Select villa'}</option>{villas.map(name=><option key={name}>{name}</option>)}</select></label><label>Available room<select name="preferredRoom" required disabled={!villa||loadingRooms||availableRooms.length===0} value={roomId} onChange={e=>setRoomId(e.target.value)}><option value="">{availableRooms.length?'Select room':'No available rooms in this villa'}</option>{availableRooms.map(room=><option key={room.roomId} value={room.roomId}>{room.roomId} · {room.availableBeds} vacant {room.availableBeds===1?'bed':'beds'}</option>)}</select></label>{error&&<p role="alert" className="api-message error">{error}</p>}{notice&&<p role="status" className="api-message success">{notice}</p>}<button className="btn" type="submit" disabled={saving||!roomId}>{saving?'Saving…':'Save room preference'}</button></ValidatedForm><div className="demo-preview-links"><a href="/login">Go to Login <ArrowRight size={14}/></a></div></main>;
 }
 function AboutPage(){return <main className="public-page"><div className="page-heading"><span className="public-eyebrow">ABOUT THE SYSTEM</span><h1>Hostel information in one place</h1><p>{hostelName} brings room availability, registration, maintenance, and fees into one portal.</p></div><div className="public-content-grid"><article><h2>Purpose</h2><p>Provide a clear starting point for room information, registration requests, accommodation administration, maintenance reporting, and annual payment tracking.</p></article><article><h2>Accommodation services</h2><p>The prototype models five villas, room preferences, approval steps, allocations, complaints, announcements, and equal annual fee sharing.</p></article><article><h2>Privacy and security</h2><p>Public room availability shows room-level capacity only. The portal uses role-based access for account records. Use sample data when trying the demo.</p></article></div><h2 className="subheading">Five villas</h2><div className="public-villas">{villas.map(v=><article className="public-villa" key={v.name}><Building2/><h3>{v.name}</h3><p>{v.description}</p></article>)}</div></main>}
-function GuidePage(){return <main className="public-page"><div className="page-heading"><span className="public-eyebrow">HELP & GUIDANCE</span><h1>How to Use</h1><p>Registration and portal steps in the current demonstration.</p></div><div className="guide-columns"><article><h2><GraduationCap/> Student guide</h2><ol>{['Open Home and choose Register.','Select Student Registration.','Complete personal details and review available rooms.','Submit your preferred room and wait for Admin approval.','After approval, sign in with your registration number and password.','Use the Student Dashboard to review allocation, annual payment, announcements, and complaints.','Submit a maintenance complaint and track its status.','Use Emergency Help or the Contact page when needed.'].map(x=><li key={x}>{x}</li>)}</ol></article><article><h2><ShieldCheck/> Sub-Warden guide</h2><ol>{['Choose Sub-Warden Registration.','Complete the sub-warden form for the intended villa.','Wait for Admin approval.','Sign in with the sub-warden registration number and password.','Review only your assigned villa’s students, complaints, and payment status.','Update complaint progress where permitted.','Use Emergency Help when necessary.'].map(x=><li key={x}>{x}</li>)}</ol></article><article><h2><Wrench/> How to Submit a Complaint</h2><ol>{['Open Student Dashboard and choose Complaints.','Click New Complaint.','Select a category and describe the issue.','Submit and track the complaint status.'].map(x=><li key={x}>{x}</li>)}</ol><p>You can attach one damage photo and optionally request AI analysis for staff review.</p></article><article><h2><Phone/> Hostel contacts</h2><p>The Contact Us page shows sample hostel office and warden details.</p><a href="/contact">Go to Contact Us <ArrowRight size={14}/></a></article></div></main>}
+function GuidePage(){return <main className="public-page"><div className="page-heading"><span className="public-eyebrow">HELP & GUIDANCE</span><h1>How to Use</h1><p>Registration and portal steps in the current demonstration.</p></div><div className="guide-columns"><article><h2><GraduationCap/> Student guide</h2><ol>{['Open Home and choose Register.','Select Student Registration.','Complete personal details and review available rooms.','Submit your preferred room and wait for Admin approval.','After approval, sign in with your registration number and password.','Use the Student Dashboard to review allocation, annual payment, announcements, and complaints.','Submit a maintenance complaint and track its status.','Use Emergency Help or the Contact page when needed.'].map(x=><li key={x}>{x}</li>)}</ol></article><article><h2><ShieldCheck/> Sub-Warden guide</h2><ol>{['Choose Sub-Warden Registration.','Complete the sub-warden form for the intended villa.','Wait for Admin approval.','Sign in with the sub-warden registration number and password.','Review only your assigned villa’s students, complaints, and payment status.','Update complaint progress where permitted.','Use Emergency Help when necessary.'].map(x=><li key={x}>{x}</li>)}</ol></article><article><h2><Wrench/> How to Submit a Complaint</h2><ol>{['Open Student Dashboard and choose Complaints.','Click New Complaint.','Select a category and describe the issue.','Submit and track the complaint status.'].map(x=><li key={x}>{x}</li>)}</ol><p>You can attach one damage photo and optionally request AI analysis for staff review.</p></article><article><h2><Phone/> Hostel contacts</h2><p>The Contact Us page shows sample hostel office details and approved warden contacts.</p><a href="/contact">Go to Contact Us <ArrowRight size={14}/></a></article></div></main>}
 function ContactPage(){
   const [options,setOptions]=useState([]);
   const [optionsError,setOptionsError]=useState('');
@@ -121,6 +121,7 @@ function ContactPage(){
   const [wardenError,setWardenError]=useState('');
   const [isStudent,setIsStudent]=useState(false);
   const [sessionError,setSessionError]=useState('');
+  const changedSelection=useRef(false);
 
   useEffect(()=>{
     let active=true;
@@ -129,8 +130,14 @@ function ContactPage(){
     }).catch(requestError=>{
       if(active)setOptionsError(formErrorMessage(requestError));
     });
-    apiRequest('/auth/me').then(({user})=>{
-      if(active) setIsStudent(user.role==='student');
+    apiRequest('/auth/me').then(async ({user})=>{
+      if(!active||user.role!=='student')return;
+      setIsStudent(true);
+      const {allocation}=await apiRequest('/student/allocation');
+      if(active&&!changedSelection.current&&allocation){
+        setHostelType(allocation.hostelType);
+        setVilla(allocation.villa);
+      }
     }).catch(requestError=>{
       if(active&&requestError.status!==401)setSessionError(formErrorMessage(requestError));
     });
@@ -144,46 +151,55 @@ function ContactPage(){
     }
     let active=true;
     const villaNumber=villa.replace('Villa ','');
+    setWardenLoading(true);setWarden(null);setWardenMessage('');setWardenError('');
     const refresh=async()=>{
-      setWardenLoading(true);setWardenError('');setWarden(null);setWardenMessage('');
       try{
         const result=await apiRequest(`/public/wardens/contact?${new URLSearchParams({hostelType,villa:villaNumber})}`);
-        if(active){setWarden(result.warden);setWardenMessage(result.message||'')}
+        if(active){setWarden(result.warden);setWardenMessage(result.message||'');setWardenError('')}
       }catch(requestError){
-        if(active)setWardenError(formErrorMessage(requestError));
+        if(active){setWarden(null);setWardenMessage('');setWardenError(formErrorMessage(requestError))}
       }finally{
         if(active)setWardenLoading(false);
       }
     };
     void refresh();
-    return()=>{active=false};
+    const timer=window.setInterval(()=>void refresh(),30000);
+    return()=>{active=false;window.clearInterval(timer)};
   },[hostelType,villa,options]);
 
   const hostels=[...new Set(options.map(option=>option.hostelType))];
   const villasForHostel=options.filter(option=>option.hostelType===hostelType).map(option=>option.villa);
 
   return <main className="public-page">
-    <div className="page-heading"><h1>Contact Us</h1><p>Browse example hostel office and warden details.</p></div>
+    <div className="page-heading"><h1>Contact Us</h1><p>Find the contact for your hostel and villa.</p></div>
     <div className="contact-layout">
       <div className="contact-info-stack">
         <DemoContactCard/>
         <section className="warden-contact-card">
           <div className="warden-contact-title"><span className="contact-icon"><ShieldCheck size={21}/></span><div><span className="public-eyebrow">HOSTEL STAFF</span><h2>Warden Directory</h2></div></div>
-          <p className="warden-contact-intro">Select a hostel and villa to see a sample contact.</p>
+          <p className="warden-contact-intro">Select a hostel and villa to find the assigned warden. Phone numbers are shown when approved by an administrator.</p>
           {optionsError&&<p className="api-message error" role="alert">{optionsError}</p>}
           {sessionError&&<p className="api-message error" role="alert">{sessionError}</p>}
           <div className="warden-contact-selectors">
-            <label>Hostel Type<select aria-label="Hostel Type" value={hostelType} onChange={event=>{setHostelType(event.target.value);setVilla('')}}><option value="">Select hostel type</option>{hostels.map(type=><option key={type} value={type}>{type==='male'?'Male Hostel':'Female Hostel'}</option>)}</select></label>
-            <label>Villa<select aria-label="Villa" value={villa} disabled={!hostelType||!villasForHostel.length} onChange={event=>setVilla(event.target.value)}><option value="">Select villa</option>{villasForHostel.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+            <label>Hostel Type<select aria-label="Hostel Type" value={hostelType} onChange={event=>{changedSelection.current=true;setHostelType(event.target.value);setVilla('')}}><option value="">Select hostel type</option>{hostels.map(type=><option key={type} value={type}>{type==='male'?'Male Hostel':'Female Hostel'}</option>)}</select></label>
+            <label>Villa<select aria-label="Villa" value={villa} disabled={!hostelType||!villasForHostel.length} onChange={event=>{changedSelection.current=true;setVilla(event.target.value)}}><option value="">Select villa</option>{villasForHostel.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
           </div>
-          {wardenLoading&&<p className="warden-contact-state" role="status"><Clock3 size={16}/> Loading sample contact…</p>}
+          {wardenLoading&&<p className="warden-contact-state" role="status"><Clock3 size={16}/> Looking up assigned warden…</p>}
           {wardenError&&<p className="api-message error" role="alert">{wardenError}</p>}
           {wardenMessage&&<p className="warden-contact-state" role="status">{wardenMessage}</p>}
           {!optionsError&&!hostelType&&options.length===0&&<p className="warden-contact-state">Warden contact details are not available yet.</p>}
           {hostelType&&!villa&&<p className="warden-contact-state">Choose a villa configured for this hostel.</p>}
-          {!wardenLoading&&hostelType&&villa&&!wardenError&&!warden&&!wardenMessage&&<p className="warden-contact-state" role="status">A sample contact is unavailable for this villa.</p>}
-          {warden?.demo===true&&<div className="warden-contact-result"><h3>{warden.fullName}</h3><p>{warden.hostelType==='male'?'Male Hostel':'Female Hostel'} · {warden.villa}</p><p>Sample phone · {warden.phone}</p></div>}
-          {isStudent&&<a className="warden-message-link" href="/student/messages">Open Contact My Warden</a>}
+          {!wardenLoading&&hostelType&&villa&&!wardenError&&!warden&&!wardenMessage&&<p className="warden-contact-state" role="status">Warden contact details are currently unavailable for this villa.</p>}
+          {warden?.phone&&!warden.demo&&warden.hostelType===hostelType&&warden.villa===villa&&<div className="warden-contact-result">
+            <h3>{warden.fullName}</h3>
+            <p>{warden.hostelType==='male'?'Male Hostel':'Female Hostel'} · {warden.villa}</p>
+            <p>Warden room · {warden.roomNumber}</p>
+            <p>{warden.phone}</p>
+            <div className="warden-contact-actions">
+              <a className="btn" href={`tel:${warden.phone.replace(/[^+\d]/g,'')}`}><Phone size={15}/>Call Warden</a>
+            </div>
+          </div>}
+          {isStudent&&<div className="warden-contact-actions"><a className="btn light" href="/student/messages"><Mail size={15}/>Message My Warden</a></div>}
         </section>
       </div>
       <section className="nearby-panel"><h2>Nearby Places</h2><p>Use your current location to explore Google Maps.</p><a className="text-link" href="/nearby">Open nearby map <ArrowRight size={15}/></a></section>

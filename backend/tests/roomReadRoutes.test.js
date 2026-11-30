@@ -26,8 +26,12 @@ function query(value) {
 async function invoke(router, path, req = {}) {
   const candidates = router.stack.filter(layer => layer.route?.path === path);
   const handler = (candidates.find(layer => layer.route.methods.get) || candidates[0]).route.stack.at(-1).handle;
-  const result = { status: 200 };
-  const res = { status(value) { result.status = value; return this; }, json(value) { result.body = value; return this; } };
+  const result = { status: 200, headers: {} };
+  const res = {
+    status(value) { result.status = value; return this; },
+    set(name, value) { result.headers[name] = value; return this; },
+    json(value) { result.body = value; return this; }
+  };
   await handler({ query: {}, params: {}, user: { _id: '000000000000000000000001', hostelType: 'female', assignedVilla: 'Villa 1' }, ...req }, res, error => { throw error; });
   return result;
 }
@@ -53,16 +57,12 @@ function readFixture(t, snapshot = { rooms, allocations }) {
 for (const path of ['/public/rooms', '/admin/rooms', '/warden/rooms', '/admin/dashboard/summary', '/warden/dashboard/summary', '/public/wardens/contact-options', '/public/wardens/contact']) {
   test(`${path} is read-only and returns its existing response structure`, async t => {
     readFixture(t);
-    if (path === '/public/wardens/contact') {
-      t.mock.method(User, 'findOne', () => { throw new Error('Public demo lookup must not read warden accounts'); });
-    }
     const result = await invoke(roomRoutes, path, { query: path === '/public/wardens/contact' ? { hostelType: 'female', villa: '1' } : {} });
     assert.equal(result.status, 200);
     assert.equal(result.body.success, true);
     if (path === '/public/wardens/contact') {
-      assert.deepEqual(result.body.warden, {
-        demo: true, fullName: 'Hostel Warden', phone: '000 000 0000', hostelType: 'female', villa: 'Villa 1'
-      });
+      assert.equal(result.body.warden, null);
+      assert.equal(result.headers['Cache-Control'], 'no-store');
     }
     if (result.body.rooms) {
       assert.equal(result.body.rooms[0].occupiedBeds, 1);
@@ -79,6 +79,30 @@ for (const path of ['/public/rooms', '/admin/rooms', '/warden/rooms', '/admin/da
     }
   });
 }
+
+test('public warden contact uses the approved active assignment and exposes only directory fields', async t => {
+  readFixture(t);
+  const warden = { _id: 'w1', fullName: 'Fixture Warden', phone: '+94 77 000 0123', hostelType: 'female', assignedVilla: 'Villa 1' };
+  t.mock.method(User, 'findOne', filter => {
+    assert.deepEqual(filter, {
+      role: 'warden', hostelType: 'female', assignedVilla: 'Villa 1', status: 'Approved',
+      isActive: true, isRemoved: { $ne: true }, publicPhoneApproved: true, phone: { $type: 'string', $ne: '' }
+    });
+    return query(warden);
+  });
+  let activeRoom = null;
+  t.mock.method(WardenRoom, 'findOne', filter => {
+    assert.deepEqual(filter, { hostelType: 'female', villa: 'Villa 1', warden: 'w1', active: true });
+    return query(activeRoom);
+  });
+  const findContact = () => invoke(roomRoutes, '/public/wardens/contact', { query: { hostelType: 'female', villa: '1' } });
+  assert.equal((await findContact()).body.warden, null);
+  activeRoom = { roomNumber: 'V1' };
+  const result = await findContact();
+  assert.deepEqual(result.body.warden, {
+    fullName: warden.fullName, phone: warden.phone, hostelType: 'female', villa: 'Villa 1', roomNumber: 'V1'
+  });
+});
 
 for (const [router, path] of [[adminRoutes, '/users'], [adminRoutes, '/hostels'], [messageRoutes, '/student/messages']]) {
   test(`${path} no longer initializes global inventory`, async t => {

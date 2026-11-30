@@ -172,7 +172,7 @@ Staff can update complaint status and notes, with an action history retained for
 - Notifications support marking one/all read and clearing a recipient's history. Opening the dropdown alone does not mark notifications read; accessible links open the relevant record.
 - Notifications are in-app records, not email, SMS, or push messages.
 
-The public Contact Us page and warden lookup show fictional contact details. Signed-in students can message their assigned warden. Nearby Places uses browser location after consent and opens an approximate area in Google Maps. Emergency links open the phone dialer.
+The Contact Us page shows example hostel office details. The public warden lookup displays a contact for an active assigned warden after an administrator approves public phone display. Signed-in students can message their assigned warden. Nearby Places uses browser location after consent and opens an approximate area in Google Maps. Emergency links open the phone dialer.
 
 ### Password Changes and Recovery
 
