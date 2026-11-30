@@ -20,7 +20,7 @@ function geminiErrorCode(value) {
   return typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,59}$/.test(value) ? value : undefined;
 }
 
-async function requestGemini(key, instructions, text, photo) {
+async function requestGemini(key, instructions, text, photo, responseJsonSchema) {
   const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
   const parts = [{ text }];
   if (photo) parts.push({ inlineData: { mimeType: 'image/jpeg', data: photo.toString('base64') } });
@@ -33,7 +33,8 @@ async function requestGemini(key, instructions, text, photo) {
       contents: [{ role: 'user', parts }],
       generationConfig: {
         responseMimeType: 'application/json',
-        maxOutputTokens: 2048
+        maxOutputTokens: 2048,
+        ...(responseJsonSchema && { responseJsonSchema })
       }
     })
   });
@@ -89,17 +90,21 @@ async function requestOpenAi(key, instructions, text, photo) {
   return result.choices?.[0]?.message?.content;
 }
 
-export async function generateHostelJson(instructions, text, schema, photo) {
+export async function generateHostelJson(instructions, text, schema, photo, { geminiResponseSchema } = {}) {
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   const openAiKey = process.env.OPENAI_API_KEY?.trim();
   if (!geminiKey && !openAiKey) return null;
   try {
     const content = geminiKey
-      ? await requestGemini(geminiKey, instructions, text, photo)
+      ? await requestGemini(geminiKey, instructions, text, photo, geminiResponseSchema)
       : await requestOpenAi(openAiKey, instructions, text, photo);
     if (!content) return null;
     const parsed = schema.safeParse(JSON.parse(content));
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) {
+      if (geminiResponseSchema) console.warn('[ai] Receipt scan response did not match the required fields.');
+      return null;
+    }
+    return parsed.data;
   } catch (error) {
     // Keep provider bodies and user-submitted content out of application logs.
     if (geminiKey) console.warn(`[ai] Gemini request failed: ${error.name === 'TimeoutError' ? 'timeout' : 'request or JSON error'}`);

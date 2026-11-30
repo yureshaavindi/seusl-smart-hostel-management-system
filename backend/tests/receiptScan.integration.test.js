@@ -55,7 +55,11 @@ test('bank receipt scans authorize the exact image and payment scope, and stored
 
   const fetchLocal = globalThis.fetch;
   const extracted = { amount: 125, currency: 'LKR', receiptReference: 'TRANSFER-0125', receiptDate: '2026-11-29' };
-  let modelResult = { isBankReceipt: true, ...extracted };
+  let modelResult = {
+    isBankReceipt: true, ...extracted,
+    receiptDate: '29/11/26',
+    extraNote: 'Optional provider commentary'
+  };
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\//);
@@ -64,6 +68,11 @@ test('bank receipt scans authorize the exact image and payment scope, and stored
     assert.equal(parts[1].inlineData.mimeType, 'image/jpeg');
     assert.equal((await sharp(Buffer.from(parts[1].inlineData.data, 'base64')).metadata()).format, 'jpeg');
     assert.match(body.systemInstruction.parts[0].text, /Never use a card number, account number/);
+    assert.match(body.systemInstruction.parts[0].text, /Completed cash deposits at an ATM/);
+    assert.match(body.systemInstruction.parts[0].text, /An ATM withdrawal/);
+    const schema = body.generationConfig.responseJsonSchema;
+    assert.equal(schema.properties.isBankReceipt.type, 'boolean');
+    assert.deepEqual(schema.required, ['isBankReceipt', 'amount', 'currency', 'receiptReference', 'receiptDate']);
     calls++;
     return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(modelResult) }] } }] });
   });
@@ -102,13 +111,13 @@ test('bank receipt scans authorize the exact image and payment scope, and stored
   assert.equal(good.status, 200);
   assert.equal(good.headers.get('cache-control'), 'no-store');
   const { details, receiptToken } = await good.json();
-  assert.deepEqual(details, extracted);
+  assert.deepEqual(details, { ...extracted, receiptDate: null });
   assert.equal(typeof receiptToken, 'string');
   assert.equal((await fetchLocal(base, { headers: { Cookie: `seusl_session=${receiptToken}` } })).status, 401);
   modelResult = { isBankReceipt: true, ...extracted, currency: 'unknown' };
   const ambiguous = await scan(student);
   assert.equal(ambiguous.status, 200);
-  assert.equal((await ambiguous.json()).details.amount, null);
+  assert.deepEqual((await ambiguous.json()).details, { ...extracted, currency: 'unknown', amount: null });
   modelResult = { isBankReceipt: true, ...extracted, currency: 'other' };
   assert.equal((await scan(student)).status, 422);
   modelResult = { isBankReceipt: true, amount: null, currency: 'unknown', receiptReference: null, receiptDate: null };

@@ -47,7 +47,12 @@ export default function ReceiptScanner({ maxAmount, disabled, onApply, onReceipt
       setDetails(result.details);
       onReceiptChange({ file, token: result.receiptToken });
     } catch (requestError) {
-      if (!controller.signal.aborted) setError(formErrorMessage(requestError));
+      if (!controller.signal.aborted) {
+        const message = formErrorMessage(requestError);
+        setError(!paymentId && requestError.code === 'RECEIPT_SCAN_UNAVAILABLE'
+          ? `${message} To submit manually, choose Remove image first.`
+          : message);
+      }
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setScanning(false);
