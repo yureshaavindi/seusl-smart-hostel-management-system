@@ -55,6 +55,11 @@ const knownMessages = new Set([
   'An active room allocation is required to submit a maintenance complaint.',
   'The complaint photo must be 3 MB or smaller.',
   'Upload one JPEG, PNG, or WebP photo.',
+  'The receipt image must be 3 MB or smaller.',
+  'Upload one JPEG, PNG, or WebP receipt image.',
+  'Choose a valid JPEG, PNG, or WebP receipt image of up to 16 megapixels.',
+  'Choose a receipt for a payment in Sri Lankan rupees.',
+  'The receipt details could not be read. Try a clearer image or enter them manually.',
   'Choose a valid JPEG, PNG, or WebP photo of up to 16 megapixels.',
   'AI review was not requested for this complaint.',
   'Provide a valid category, urgency, and summary.',
@@ -149,6 +154,7 @@ export function safeFieldMessage(field, message) {
 export function safeApiMessage(status, message, code) {
   if (status === 503 && code === 'DATABASE_UNAVAILABLE') return 'The hostel database is temporarily unavailable. Try again shortly.';
   if (status === 503 && code === 'INVENTORY_NOT_PROVISIONED') return 'Room inventory has not been set up. Contact the hostel administrator.';
+  if (status === 503 && code === 'RECEIPT_SCAN_UNAVAILABLE') return 'Receipt scanning is temporarily unavailable. Enter the details manually.';
   if (status === 503 && code === 'AUTH_NOT_CONFIGURED') return 'Sign-in is temporarily unavailable. Contact the hostel administrator.';
   if (status === 403 && (message === 'Request origin is not allowed.' || message === ORIGIN_ERROR)) return ORIGIN_ERROR;
   if (status >= 500) return SERVER_ERROR;

@@ -1,0 +1,23 @@
+.receipt-scanner {
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.receipt-scanner h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+
+.receipt-scanner p { margin-block: 6px; }
+.receipt-scanner-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.receipt-scanner-controls .field { flex: 1 1 220px; min-width: 0; }
+.receipt-scanner-controls input { max-width: 100%; }
+.receipt-scan-result { margin-top: 10px; }
+.receipt-scan-result dl { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 0 0 10px; }
+.receipt-scan-result dt { font-weight: 600; }
+.receipt-scan-result dd { margin: 0; overflow-wrap: anywhere; }

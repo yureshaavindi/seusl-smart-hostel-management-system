@@ -1,5 +1,6 @@
 import { formErrorMessage } from './formErrors.js';
 import ValidatedForm from './ValidatedForm.jsx';
+import ReceiptScanner from './ReceiptScanner.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest } from './api/client.js';
 import { markNotificationRead } from './api/notifications.js';
@@ -16,6 +17,7 @@ export default function StudentFeeRecords({ user }) {
   const [error, setError] = useState('');
   const [amount, setAmount] = useState('');
   const [receiptReference, setReceiptReference] = useState('');
+  const [scanVersion, setScanVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [demoStage, setDemoStage] = useState('');
@@ -46,6 +48,7 @@ export default function StudentFeeRecords({ user }) {
       const result = await apiRequest('/student/fees/payments', { method: 'POST', body: { amount: Number(amount), receiptReference } });
       setNotice(result.message);
       setAmount(''); setReceiptReference('');
+      setScanVersion(version => version + 1);
       await load(true);
     } catch (requestError) { setError(formErrorMessage(requestError)); }
     finally { setSaving(false); }
@@ -131,6 +134,11 @@ export default function StudentFeeRecords({ user }) {
       </div>
       <section className="panel"><div className="panel-heading"><div><h3>{current.academicYear} fee obligation</h3><p className="muted">{current.hostelType === 'male' ? 'Male Hostel' : 'Female Hostel'} · {current.villa} · {current.roomId} · {current.roomType} · standard capacity {current.standardCapacity}</p></div><span className="pill">{current.paymentStatus}</span></div>
         {current.outstandingAmount > 0 && <>
+          <ReceiptScanner key={scanVersion} maxAmount={current.outstandingAmount} disabled={saving}
+            onApply={({ amount: scannedAmount, receiptReference: scannedReference }) => {
+              if (scannedAmount != null) setAmount(String(scannedAmount));
+              if (scannedReference) setReceiptReference(scannedReference);
+            }} />
           <ValidatedForm className="form-grid" onSubmit={submitPayment}>
             <label className="field"><span>Payment amount (LKR)</span><input type="number" min="1" max={current.outstandingAmount} step="1" required value={amount} onChange={event => setAmount(event.target.value)}/></label>
             <label className="field"><span>Receipt reference</span><input maxLength="160" value={receiptReference} onChange={event => setReceiptReference(event.target.value)} placeholder="Bank receipt or transfer reference"/></label>

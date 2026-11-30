@@ -140,7 +140,7 @@ Admin room responses add `storedOccupiedBeds`, `activeAllocationCount`, `occupan
 The annual student contribution is the annual room fee divided by **standard capacity**, not current occupancy. The default catalog produces **LKR 500 per student per academic year** for all three room types.
 
 - One annual obligation is maintained per student and academic year.
-- A Student submits an amount and optional receipt reference for Administrator verification; this is a record submission, not an online money transfer or file upload.
+- A Student submits an amount and optional receipt reference for Administrator verification. The optional AI receipt scanner reads the paid amount, transaction reference, and receipt date from a JPEG, PNG, or WebP image up to 3 MiB. Students can review the scan and copy the amount and reference into the form. The image goes to the configured AI provider for extraction and is discarded by the application. The original manual submission form is also available.
 - Only verified real payment records reduce the outstanding balance.
 - Pending submissions reserve collection capacity to prevent overlapping collection.
 - A Sub-Warden records cash already received from an eligible student in the assigned hostel/villa. The server generates a receipt and marks it verified immediately.
@@ -248,7 +248,7 @@ Names and purposes only; no working credentials or secret values are included he
 | `PORT` | Backend listening port. |
 | `FRONTEND_ORIGINS` | Comma-separated allowed frontend origins. |
 | `STUDENT_REGISTRATION_REGEX` | Optional server-side student registration-number pattern. |
-| `GEMINI_API_KEY` | Optional backend-only Google Gemini API key for the public assistant and opt-in complaint analysis. |
+| `GEMINI_API_KEY` | Optional backend-only Google Gemini API key for the public assistant, receipt scanning, and opt-in complaint analysis. |
 | `GEMINI_MODEL` | Optional Gemini model override that supports JSON and images. |
 | `OPENAI_API_KEY` | Optional backend-only OpenAI API key, used when `GEMINI_API_KEY` is unset. |
 | `HOSTEL_AI_MODEL` | Optional OpenAI model override for text and image analysis. |

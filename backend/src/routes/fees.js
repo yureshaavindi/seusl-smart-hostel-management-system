@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
+import { rateLimit } from 'express-rate-limit';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import Allocation from '../models/Allocation.js';
 import AnnualFeeObligation from '../models/AnnualFeeObligation.js';
@@ -12,6 +13,9 @@ import User from '../models/User.js';
 import PortalNotification from '../models/PortalNotification.js';
 import { configuredAcademicYear, initializeAnnualFeeModels, summarizeObligation, syncAnnualFeeObligation } from '../services/annualFees.js';
 import { randomUUID } from 'node:crypto';
+import { createImageUpload, normalizeUploadImage } from '../services/imageUpload.js';
+import { hostelAiConfigured } from '../services/hostelAi.js';
+import { scanFeeReceipt } from '../services/receiptScan.js';
 
 const router = Router();
 const paymentSchema = z.object({
@@ -32,6 +36,19 @@ const reviewSchema = z.object({ status: z.enum(['Verified', 'Rejected']) });
 const demoAmountSchema = z.object({ amount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) });
 const demoOutcomeSchema = z.object({ outcome: z.enum(['Success', 'Failure', 'Cancel']) });
 const idempotencyKeySchema = z.string().uuid();
+const receiptScanLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  keyGenerator: req => String(req.user._id),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false
+});
+const parseReceiptUpload = createImageUpload({
+  field: 'receipt',
+  maxFields: 0,
+  sizeMessage: 'The receipt image must be 3 MB or smaller.',
+  formatMessage: 'Upload one JPEG, PNG, or WebP receipt image.'
+});
 
 // Simulations (including legacy Demo Card receipts) never reserve real funds.
 async function reservedFeeTotal(obligationId, session) {
@@ -87,6 +104,40 @@ router.get('/student/fees', requireAuth, requireRole('student'), async (req, res
       ...summarizeObligation(item, paymentsByObligation.get(String(item._id)) || []),
       payments: paymentsByObligation.get(String(item._id)) || []
     })), payments, demoTransactions });
+  } catch (error) { return next(error); }
+});
+
+router.post('/student/fees/receipt-scan', requireAuth, requireRole('student'), receiptScanLimiter, parseReceiptUpload, async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (!req.file?.buffer?.length) {
+    return res.status(400).json({ success: false, message: 'Upload one JPEG, PNG, or WebP receipt image.' });
+  }
+  if (!hostelAiConfigured()) {
+    return res.status(503).json({ success: false, code: 'RECEIPT_SCAN_UNAVAILABLE' });
+  }
+  try {
+    const obligation = await AnnualFeeObligation.exists({
+      student: req.user._id, academicYear: configuredAcademicYear(), status: 'Active'
+    });
+    if (!obligation) {
+      return res.status(409).json({ success: false, message: 'A confirmed active room allocation is required before submitting a fee payment.' });
+    }
+    let photo;
+    try {
+      photo = await normalizeUploadImage(req.file.buffer);
+    } catch (error) {
+      if (error.code === 'PHOTO_PROCESSOR_UNAVAILABLE') return next(error);
+      return res.status(400).json({ success: false, message: 'Choose a valid JPEG, PNG, or WebP receipt image of up to 16 megapixels.' });
+    }
+    const details = await scanFeeReceipt(photo);
+    if (!details) return res.status(503).json({ success: false, code: 'RECEIPT_SCAN_UNAVAILABLE' });
+    if (details.currency === 'other') {
+      return res.status(422).json({ success: false, message: 'Choose a receipt for a payment in Sri Lankan rupees.' });
+    }
+    if (details.amount === null && !details.receiptReference && !details.receiptDate) {
+      return res.status(422).json({ success: false, message: 'The receipt details could not be read. Try a clearer image or enter them manually.' });
+    }
+    return res.json({ success: true, details });
   } catch (error) { return next(error); }
 });
 
