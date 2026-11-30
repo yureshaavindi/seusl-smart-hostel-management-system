@@ -12,7 +12,7 @@ import PortalNotification from '../src/models/PortalNotification.js';
 import User from '../src/models/User.js';
 import { configuredAcademicYear } from '../src/services/annualFees.js';
 
-test('scanning a student receipt suggests fields without creating or verifying a payment', {
+test('bank receipt scans authorize the exact image and payment scope, and stored photos require permission', {
   skip: !process.env.MONGODB_TEST_URI,
   timeout: 30_000
 }, async t => {
@@ -55,7 +55,7 @@ test('scanning a student receipt suggests fields without creating or verifying a
 
   const fetchLocal = globalThis.fetch;
   const extracted = { amount: 125, currency: 'LKR', receiptReference: 'TRANSFER-0125', receiptDate: '2026-11-29' };
-  let modelResult = extracted;
+  let modelResult = { isBankReceipt: true, ...extracted };
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\//);
@@ -75,9 +75,14 @@ test('scanning a student receipt suggests fields without creating or verifying a
   const cookieFor = user => `seusl_session=${jwt.sign({ role: user.role }, secret, {
     subject: String(user._id), issuer: 'seusl-hostel-api', audience: 'seusl-hostel-web'
   })}`;
-  function scan(user, bytes = png) {
+  function imageForm(bytes) {
     const body = new FormData();
     body.append('receipt', new Blob([bytes], { type: 'image/png' }), 'receipt.png');
+    return body;
+  }
+  function scan(user, bytes = png, paymentId) {
+    const body = imageForm(bytes);
+    if (paymentId) body.append('paymentId', paymentId);
     return fetchLocal(base + '/receipt-scan', { method: 'POST', headers: user ? { Cookie: cookieFor(user) } : {}, body });
   }
 
@@ -96,20 +101,69 @@ test('scanning a student receipt suggests fields without creating or verifying a
   const good = await scan(student);
   assert.equal(good.status, 200);
   assert.equal(good.headers.get('cache-control'), 'no-store');
-  assert.deepEqual((await good.json()).details, extracted);
-  modelResult = { ...extracted, currency: 'unknown' };
+  const { details, receiptToken } = await good.json();
+  assert.deepEqual(details, extracted);
+  assert.equal(typeof receiptToken, 'string');
+  assert.equal((await fetchLocal(base, { headers: { Cookie: `seusl_session=${receiptToken}` } })).status, 401);
+  modelResult = { isBankReceipt: true, ...extracted, currency: 'unknown' };
   const ambiguous = await scan(student);
   assert.equal(ambiguous.status, 200);
   assert.equal((await ambiguous.json()).details.amount, null);
-  modelResult = { ...extracted, currency: 'other' };
+  modelResult = { isBankReceipt: true, ...extracted, currency: 'other' };
   assert.equal((await scan(student)).status, 422);
-  modelResult = { amount: null, currency: 'unknown', receiptReference: null, receiptDate: null };
+  modelResult = { isBankReceipt: true, amount: null, currency: 'unknown', receiptReference: null, receiptDate: null };
   assert.equal((await scan(student)).status, 422);
-  assert.equal(calls, 4);
+  modelResult = { isBankReceipt: false, ...extracted };
+  const unrelatedImage = await scan(student);
+  assert.equal(unrelatedImage.status, 422);
+  assert.deepEqual(await unrelatedImage.json(), { success: false, code: 'NOT_A_BANK_RECEIPT' });
+  assert.equal(calls, 5);
 
   assert.equal(await FeePayment.countDocuments(), 0);
   assert.equal(await PortalNotification.countDocuments(), 0);
   assert.equal((await AnnualFeeObligation.findById(obligation._id).select('+paymentWriteVersion')).paymentWriteVersion, 0);
+
+  function upload(path, user, token, bytes = png, newPayment = false) {
+    const body = imageForm(bytes);
+    if (token) body.append('receiptToken', token);
+    if (newPayment) {
+      body.append('amount', String(extracted.amount));
+      body.append('receiptReference', extracted.receiptReference);
+    }
+    return fetchLocal(base + path, { method: 'POST', headers: { Cookie: cookieFor(user) }, body });
+  }
+  const noScan = await upload('/payments', student, undefined, png, true);
+  assert.equal(noScan.status, 422);
+  assert.equal((await noScan.json()).code, 'RECEIPT_SCAN_REQUIRED');
+  assert.equal((await upload('/payments', student, receiptToken, Buffer.from('switched image'), true)).status, 422);
+  assert.equal((await upload('/payments', otherStudent, receiptToken, png, true)).status, 422);
+  assert.equal(await FeePayment.countDocuments(), 0);
+
+  const withPhoto = await upload('/payments', student, receiptToken, png, true);
+  assert.equal(withPhoto.status, 201);
+  const { payment: withPhotoPayment } = await withPhoto.json();
+  assert.equal(withPhotoPayment.status, 'Pending Verification');
+  assert.equal(withPhotoPayment.hasReceiptImage, true);
+  assert.equal('receiptImage' in withPhotoPayment, false);
+
+  const api = base.replace('/student/fees', '');
+  const photoUrl = `${api}/fees/payments/${withPhotoPayment._id}/receipt`;
+  assert.equal((await fetchLocal(photoUrl)).status, 401);
+  assert.equal((await fetchLocal(photoUrl, { headers: { Cookie: cookieFor(otherStudent) } })).status, 404);
+  for (const user of [student, admin]) {
+    const photo = await fetchLocal(photoUrl, { headers: { Cookie: cookieFor(user) } });
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get('content-type'), 'image/jpeg');
+    assert.equal(photo.headers.get('cache-control'), 'private, no-store');
+    assert.equal((await sharp(Buffer.from(await photo.arrayBuffer())).metadata()).format, 'jpeg');
+  }
+  for (const [path, user] of [['/admin/fees', admin], ['/student/fees', student]]) {
+    const listing = await fetchLocal(api + path, { headers: { Cookie: cookieFor(user) } });
+    assert.equal(listing.status, 200);
+    const entries = (await listing.json()).payments;
+    assert.equal(entries.find(entry => entry._id === withPhotoPayment._id)?.hasReceiptImage, true);
+    assert.ok(entries.every(entry => !('receiptImage' in entry)));
+  }
 
   const submitted = await fetchLocal(base + '/payments', {
     method: 'POST', headers: { Cookie: cookieFor(student), 'Content-Type': 'application/json' },
@@ -120,4 +174,24 @@ test('scanning a student receipt suggests fields without creating or verifying a
   assert.equal(payment.status, 'Pending Verification');
   assert.equal(payment.amount, extracted.amount);
   assert.equal(payment.receiptReference, extracted.receiptReference);
+  assert.equal(payment.hasReceiptImage, false);
+
+  // Exercise an older pending payment, even when its student has no current obligation.
+  const legacy = await FeePayment.create({ student: otherStudent._id, obligation: obligation._id, amount: 60 });
+  const legacyPath = `/payments/${legacy._id}/receipt`;
+  assert.equal((await scan(otherStudent, png, payment._id)).status, 404);
+  modelResult = { isBankReceipt: true, ...extracted };
+  const legacyScan = await scan(otherStudent, png, String(legacy._id));
+  assert.equal(legacyScan.status, 200);
+  const { receiptToken: legacyToken } = await legacyScan.json();
+  assert.equal((await upload('/payments', otherStudent, legacyToken, png, true)).status, 422);
+  assert.equal((await upload(legacyPath, student, legacyToken)).status, 422);
+  assert.equal((await upload(legacyPath, otherStudent, legacyToken)).status, 200);
+  assert.equal((await upload(legacyPath, otherStudent, legacyToken)).status, 404);
+  const attached = await FeePayment.findById(legacy._id).lean();
+  assert.equal(attached.hasReceiptImage, true);
+  assert.equal(attached.amount, 60);
+  assert.equal(attached.status, 'Pending Verification');
+  assert.equal(await FeePayment.countDocuments(), 3);
+  assert.equal(calls, 6);
 });

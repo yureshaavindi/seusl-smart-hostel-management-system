@@ -8,15 +8,27 @@ import { markNotificationRead } from './api/notifications.js';
 const lkr = amount => `LKR ${Number(amount || 0).toLocaleString()}`;
 const displayDate = value => value ? new Date(value).toLocaleDateString() : '—';
 
+function receiptUpload({ file, token }) {
+  const body = new FormData();
+  body.append('receipt', file);
+  body.append('receiptToken', token);
+  return body;
+}
+
 export default function StudentFeeRecords({ user }) {
   const targetPaymentId = new URLSearchParams(window.location.search).get('payment') || '';
   const targetNotificationId = new URLSearchParams(window.location.search).get('notification') || '';
   const handledNotification = useRef('');
+  const attachmentPanel = useRef(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [amount, setAmount] = useState('');
   const [receiptReference, setReceiptReference] = useState('');
+  const [receipt, setReceipt] = useState(null);
+  const [legacyReceipt, setLegacyReceipt] = useState(null);
+  const [attachPaymentId, setAttachPaymentId] = useState('');
+  const [attachError, setAttachError] = useState('');
   const [scanVersion, setScanVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -41,16 +53,47 @@ export default function StudentFeeRecords({ user }) {
     markNotificationRead(targetNotificationId).catch(requestError => setError(formErrorMessage(requestError)));
   }, [loading, data, targetPaymentId, targetNotificationId]);
 
+  useEffect(() => {
+    if (attachPaymentId) attachmentPanel.current?.scrollIntoView({ block: 'nearest' });
+  }, [attachPaymentId]);
+
   const submitPayment = async event => {
     event.preventDefault();
+    if (saving || (receipt && !receipt.token)) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      const result = await apiRequest('/student/fees/payments', { method: 'POST', body: { amount: Number(amount), receiptReference } });
+      let body = { amount: Number(amount), receiptReference };
+      if (receipt) {
+        body = receiptUpload(receipt);
+        body.append('amount', amount);
+        body.append('receiptReference', receiptReference);
+      }
+      const result = await apiRequest('/student/fees/payments', { method: 'POST', body });
       setNotice(result.message);
-      setAmount(''); setReceiptReference('');
+      setAmount(''); setReceiptReference(''); setReceipt(null);
       setScanVersion(version => version + 1);
       await load(true);
     } catch (requestError) { setError(formErrorMessage(requestError)); }
+    finally { setSaving(false); }
+  };
+
+  const selectPaymentForAttachment = id => {
+    setAttachPaymentId(id);
+    setLegacyReceipt(null);
+    setAttachError('');
+  };
+
+  const attachReceipt = async () => {
+    if (saving || !legacyReceipt?.token) return;
+    setSaving(true); setAttachError(''); setNotice('');
+    try {
+      const result = await apiRequest(`/student/fees/payments/${attachPaymentId}/receipt`, {
+        method: 'POST', body: receiptUpload(legacyReceipt)
+      });
+      selectPaymentForAttachment('');
+      setNotice(result.message);
+      await load(true);
+    } catch (requestError) { setAttachError(formErrorMessage(requestError)); }
     finally { setSaving(false); }
   };
 
@@ -117,9 +160,13 @@ export default function StudentFeeRecords({ user }) {
       amount: payment.amount,
       method: payment.paymentMethod === 'Cash' ? 'Cash to Warden' : 'Student submission',
       status: payment.status,
+      hasReceiptImage: payment.hasReceiptImage,
+      canAttachReceipt: payment.paymentMethod === 'Student Submission' &&
+        payment.status === 'Pending Verification' && !payment.hasReceiptImage,
       academicYear: obligations.find(item => String(item._id) === String(payment.obligation))?.academicYear || '—'
     }))
   ].sort((a, b) => new Date(b.date).valueOf() - new Date(a.date).valueOf());
+  const attachmentTarget = paymentHistory.find(item => item.id === attachPaymentId && item.canAttachReceipt);
   return <>
     <div className="notice"><b>Annual accommodation fee</b><p>Equal sharing uses the room’s standard capacity for academic year {data?.academicYear}.</p></div>
     {error && <p className="api-message error" role="alert">{error}</p>}
@@ -134,7 +181,7 @@ export default function StudentFeeRecords({ user }) {
       </div>
       <section className="panel"><div className="panel-heading"><div><h3>{current.academicYear} fee obligation</h3><p className="muted">{current.hostelType === 'male' ? 'Male Hostel' : 'Female Hostel'} · {current.villa} · {current.roomId} · {current.roomType} · standard capacity {current.standardCapacity}</p></div><span className="pill">{current.paymentStatus}</span></div>
         {current.outstandingAmount > 0 && <>
-          <ReceiptScanner key={scanVersion} maxAmount={current.outstandingAmount} disabled={saving}
+          <ReceiptScanner key={scanVersion} maxAmount={current.outstandingAmount} disabled={saving} onReceiptChange={setReceipt}
             onApply={({ amount: scannedAmount, receiptReference: scannedReference }) => {
               if (scannedAmount != null) setAmount(String(scannedAmount));
               if (scannedReference) setReceiptReference(scannedReference);
@@ -142,7 +189,7 @@ export default function StudentFeeRecords({ user }) {
           <ValidatedForm className="form-grid" onSubmit={submitPayment}>
             <label className="field"><span>Payment amount (LKR)</span><input type="number" min="1" max={current.outstandingAmount} step="1" required value={amount} onChange={event => setAmount(event.target.value)}/></label>
             <label className="field"><span>Receipt reference</span><input maxLength="160" value={receiptReference} onChange={event => setReceiptReference(event.target.value)} placeholder="Bank receipt or transfer reference"/></label>
-            <button className="btn" type="submit" disabled={saving}>{saving ? 'Submitting…' : 'Submit payment for verification'}</button>
+            <button className="btn" type="submit" disabled={saving || Boolean(receipt && !receipt.token)}>{saving ? 'Submitting…' : 'Submit payment for verification'}</button>
           </ValidatedForm>
           <div className="demo-payment-callout"><div><b>Try a simulated online payment</b><p>DEMO PAYMENT — No real money will be charged. Demo outcomes do not change your fee balance.</p></div><button className="btn outline" type="button" disabled={saving} onClick={() => { setDemoAmount(''); setDemoStage('amount'); setError(''); }}>Pay Online (Demo)</button></div>
         </>}
@@ -150,8 +197,21 @@ export default function StudentFeeRecords({ user }) {
     </> : <section className="panel"><h3>Annual fee obligation</h3><p className="empty">{obligations.some(item => item.academicYear === data?.academicYear && item.status === 'Cancelled') ? 'This academic year’s allocation was cancelled. The prior fee and payment history are retained.' : 'No active allocation or annual fee obligation is recorded for this academic year.'}</p></section>}
     <section className="panel"><div className="panel-heading"><div><h3>Payment history</h3><p className="muted">Existing receipts and all demo outcomes are retained in MongoDB.</p></div></div>
       {!paymentHistory.length ? <p className="empty">No payment records are available.</p> : <div className="table-scroll"><table><thead><tr><th>Date</th><th>Transaction ID / receipt</th><th>Amount</th><th>Method</th><th>Status</th><th>Academic year</th></tr></thead><tbody>
-        {paymentHistory.map(item => <tr id={`payment-${item.id}`} className={targetPaymentId === item.id ? 'complaint-target' : ''} key={item.id}><td>{displayDate(item.date)}</td><td><b>{item.reference}</b>{item.demo?.status === 'Pending' && new Date(item.demo.expiresAt) > new Date() && <button className="link" type="button" onClick={() => { setDemoTransaction(item.demo); setDemoStage('checkout'); }}>Continue checkout</button>}</td><td>{lkr(item.amount)}</td><td>{item.method}</td><td>{item.demo ? <span className={`pill ${item.status === 'Success' ? 'good' : item.status === 'Pending' ? 'warn' : 'bad'}`}>{item.status}</span> : item.status}</td><td>{item.academicYear}</td></tr>)}
+        {paymentHistory.map(item => <tr id={`payment-${item.id}`} className={targetPaymentId === item.id ? 'complaint-target' : ''} key={item.id}><td>{displayDate(item.date)}</td><td><b>{item.reference}</b>
+          {item.hasReceiptImage && <small className="subcell"><a className="link" href={`/api/fees/payments/${item.id}/receipt`} target="_blank" rel="noopener noreferrer">View receipt photo</a></small>}
+          {item.canAttachReceipt && <small className="subcell"><button className="link" type="button" disabled={saving}
+            aria-expanded={attachmentTarget?.id === item.id} onClick={() => selectPaymentForAttachment(item.id)}>Attach receipt photo</button></small>}
+          {item.demo?.status === 'Pending' && new Date(item.demo.expiresAt) > new Date() && <button className="link" type="button" onClick={() => { setDemoTransaction(item.demo); setDemoStage('checkout'); }}>Continue checkout</button>}</td><td>{lkr(item.amount)}</td><td>{item.method}</td><td>{item.demo ? <span className={`pill ${item.status === 'Success' ? 'good' : item.status === 'Pending' ? 'warn' : 'bad'}`}>{item.status}</span> : item.status}</td><td>{item.academicYear}</td></tr>)}
       </tbody></table></div>}
+      {attachmentTarget && <section ref={attachmentPanel} className="panel" aria-label="Attach receipt to a pending payment">
+        <div className="panel-heading"><h4>Attach receipt to {attachmentTarget.reference === '—' ? 'pending payment' : attachmentTarget.reference}</h4></div>
+        <ReceiptScanner key={attachmentTarget.id} paymentId={attachmentTarget.id} disabled={saving} onReceiptChange={setLegacyReceipt} />
+        {attachError && <p className="api-message error" role="alert">{attachError}</p>}
+        <div className="actions">
+          <button className="btn" type="button" disabled={saving || !legacyReceipt?.token} onClick={() => void attachReceipt()}>Attach for administrator review</button>
+          <button className="btn outline" type="button" disabled={saving} onClick={() => selectPaymentForAttachment('')}>Cancel</button>
+        </div>
+      </section>}
     </section>
     {demoStage && <div className="demo-checkout-backdrop"><section className="demo-checkout panel" role="dialog" aria-modal="true" aria-labelledby="demo-checkout-title">
       <div className="panel-heading"><div><span className="demo-label">DEMO PAYMENT</span><h3 id="demo-checkout-title">{demoStage === 'amount' ? 'Pay Online (Demo)' : demoStage === 'checkout' ? 'Simulated checkout' : 'Demo transaction result'}</h3></div>{demoStage !== 'checkout' && <button className="btn outline tiny" type="button" onClick={closeDemoCheckout}>{demoStage === 'result' ? 'Close' : 'Cancel'}</button>}</div>

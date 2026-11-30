@@ -159,6 +159,9 @@ export function safeApiMessage(status, message, code) {
   if (status === 403 && (message === 'Request origin is not allowed.' || message === ORIGIN_ERROR)) return ORIGIN_ERROR;
   if (status >= 500) return SERVER_ERROR;
   if (status === 429) return 'Too many attempts. Please wait before trying again.';
+  if (code === 'NOT_A_BANK_RECEIPT') return 'Choose a bank receipt showing a completed transfer or deposit.';
+  if (code === 'RECEIPT_SCAN_REQUIRED') return 'Scan this receipt image again before attaching it.';
+  if (code === 'RECEIPT_PAYMENT_NOT_FOUND') return 'This payment is no longer available for a receipt upload.';
   if (code === 'ROOM_UNAVAILABLE') return fieldMessages.room;
   return knownMessages.has(message) ? message : SERVER_ERROR;
 }

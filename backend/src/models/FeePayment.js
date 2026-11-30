@@ -5,6 +5,8 @@ const feePaymentSchema = new mongoose.Schema({
   obligation: { type: mongoose.Schema.Types.ObjectId, ref: 'AnnualFeeObligation', required: true },
   amount: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
   paymentMethod: { type: String, enum: ['Student Submission', 'Cash', 'Demo Card'], default: 'Student Submission', required: true },
+  receiptImage: { type: Buffer, select: false },
+  hasReceiptImage: { type: Boolean, default: false },
   receiptReference: { type: String, trim: true, maxlength: 160, default: '' },
   receiptNumber: {
     type: String, trim: true, uppercase: true, maxlength: 160,
@@ -24,7 +26,11 @@ const feePaymentSchema = new mongoose.Schema({
   submittedAt: { type: Date, default: Date.now },
   verifiedAt: Date,
   verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
-}, { timestamps: true, versionKey: false });
+}, {
+  timestamps: true,
+  versionKey: false,
+  toJSON: { transform(_document, result) { delete result.receiptImage; return result; } }
+});
 
 feePaymentSchema.index({ student: 1, submittedAt: -1 });
 feePaymentSchema.index({ obligation: 1, status: 1 });

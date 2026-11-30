@@ -15,7 +15,7 @@ import { configuredAcademicYear, initializeAnnualFeeModels, summarizeObligation,
 import { randomUUID } from 'node:crypto';
 import { createImageUpload, normalizeUploadImage } from '../services/imageUpload.js';
 import { hostelAiConfigured } from '../services/hostelAi.js';
-import { scanFeeReceipt } from '../services/receiptScan.js';
+import { matchesReceiptScan, scanFeeReceipt, signReceiptScan } from '../services/receiptScan.js';
 
 const router = Router();
 const paymentSchema = z.object({
@@ -43,12 +43,18 @@ const receiptScanLimiter = rateLimit({
   standardHeaders: 'draft-8',
   legacyHeaders: false
 });
-const parseReceiptUpload = createImageUpload({
+const receiptUploadOptions = {
   field: 'receipt',
-  maxFields: 0,
   sizeMessage: 'The receipt image must be 3 MB or smaller.',
   formatMessage: 'Upload one JPEG, PNG, or WebP receipt image.'
+};
+const parseReceiptScan = createImageUpload({ ...receiptUploadOptions, maxFields: 1 });
+const parseReceiptUpload = createImageUpload({ ...receiptUploadOptions, maxFields: 3 });
+
+const pendingStudentPayment = (id, student) => ({
+  _id: id, student, paymentMethod: 'Student Submission', status: 'Pending Verification', hasReceiptImage: { $ne: true }
 });
+const invalidReceiptScan = { success: false, code: 'RECEIPT_SCAN_REQUIRED' };
 
 // Simulations (including legacy Demo Card receipts) never reserve real funds.
 async function reservedFeeTotal(obligationId, session) {
@@ -107,19 +113,25 @@ router.get('/student/fees', requireAuth, requireRole('student'), async (req, res
   } catch (error) { return next(error); }
 });
 
-router.post('/student/fees/receipt-scan', requireAuth, requireRole('student'), receiptScanLimiter, parseReceiptUpload, async (req, res, next) => {
+router.post('/student/fees/receipt-scan', requireAuth, requireRole('student'), receiptScanLimiter, parseReceiptScan, async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   if (!req.file?.buffer?.length) {
     return res.status(400).json({ success: false, message: 'Upload one JPEG, PNG, or WebP receipt image.' });
   }
-  if (!hostelAiConfigured()) {
+  if (!hostelAiConfigured() || !process.env.JWT_SECRET) {
     return res.status(503).json({ success: false, code: 'RECEIPT_SCAN_UNAVAILABLE' });
   }
+  const paymentId = req.body?.paymentId;
+  if (paymentId !== undefined && (typeof paymentId !== 'string' || !mongoose.isValidObjectId(paymentId))) {
+    return res.status(400).json({ success: false, message: 'Invalid payment identifier.' });
+  }
+  const academicYear = configuredAcademicYear();
   try {
-    const obligation = await AnnualFeeObligation.exists({
-      student: req.user._id, academicYear: configuredAcademicYear(), status: 'Active'
-    });
-    if (!obligation) {
+    if (paymentId) {
+      if (!await FeePayment.exists(pendingStudentPayment(paymentId, req.user._id))) {
+        return res.status(404).json({ success: false, code: 'RECEIPT_PAYMENT_NOT_FOUND' });
+      }
+    } else if (!await AnnualFeeObligation.exists({ student: req.user._id, academicYear, status: 'Active' })) {
       return res.status(409).json({ success: false, message: 'A confirmed active room allocation is required before submitting a fee payment.' });
     }
     let photo;
@@ -129,25 +141,63 @@ router.post('/student/fees/receipt-scan', requireAuth, requireRole('student'), r
       if (error.code === 'PHOTO_PROCESSOR_UNAVAILABLE') return next(error);
       return res.status(400).json({ success: false, message: 'Choose a valid JPEG, PNG, or WebP receipt image of up to 16 megapixels.' });
     }
-    const details = await scanFeeReceipt(photo);
-    if (!details) return res.status(503).json({ success: false, code: 'RECEIPT_SCAN_UNAVAILABLE' });
+    const result = await scanFeeReceipt(photo);
+    if (!result) return res.status(503).json({ success: false, code: 'RECEIPT_SCAN_UNAVAILABLE' });
+    const { isBankReceipt, ...details } = result;
+    if (!isBankReceipt) return res.status(422).json({ success: false, code: 'NOT_A_BANK_RECEIPT' });
     if (details.currency === 'other') {
       return res.status(422).json({ success: false, message: 'Choose a receipt for a payment in Sri Lankan rupees.' });
     }
-    if (details.amount === null && !details.receiptReference && !details.receiptDate) {
+    if (!details.receiptReference && !details.receiptDate) {
       return res.status(422).json({ success: false, message: 'The receipt details could not be read. Try a clearer image or enter them manually.' });
     }
-    return res.json({ success: true, details });
+    const receiptToken = signReceiptScan(req.file.buffer, req.user._id, paymentId || academicYear);
+    return res.json({ success: true, details, receiptToken });
   } catch (error) { return next(error); }
 });
 
-router.post('/student/fees/payments', requireAuth, requireRole('student'), async (req, res, next) => {
-  const parsed = paymentSchema.safeParse(req.body);
+router.get('/fees/payments/:id/receipt', requireAuth, requireRole('student', 'admin'), async (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'Receipt image not found.' });
+  try {
+    const payment = await FeePayment.findOne({
+      _id: req.params.id, paymentMethod: 'Student Submission', hasReceiptImage: true,
+      ...(req.user.role === 'student' && { student: req.user._id })
+    }).select('+receiptImage');
+    if (!payment?.receiptImage) return res.status(404).json({ success: false, message: 'Receipt image not found.' });
+    return res.set('Content-Disposition', 'inline; filename="bank-receipt.jpg"').type('image/jpeg').send(Buffer.from(payment.receiptImage));
+  } catch (error) { return next(error); }
+});
+
+router.post('/student/fees/payments/:id/receipt', requireAuth, requireRole('student'), parseReceiptUpload, async (req, res, next) => {
+  const id = req.params.id;
+  if (!mongoose.isValidObjectId(id)) return res.status(404).json({ success: false, code: 'RECEIPT_PAYMENT_NOT_FOUND' });
+  if (!matchesReceiptScan(req.body?.receiptToken, req.file?.buffer, req.user._id, id)) {
+    return res.status(422).json(invalidReceiptScan);
+  }
+  try {
+    const receiptImage = await normalizeUploadImage(req.file.buffer);
+    const result = await FeePayment.updateOne(pendingStudentPayment(id, req.user._id), {
+      $set: { receiptImage, hasReceiptImage: true }
+    });
+    if (!result.modifiedCount) return res.status(404).json({ success: false, code: 'RECEIPT_PAYMENT_NOT_FOUND' });
+    return res.json({ success: true, message: 'Receipt photo attached for administrator review.' });
+  } catch (error) { return next(error); }
+});
+
+router.post('/student/fees/payments', requireAuth, requireRole('student'), parseReceiptUpload, async (req, res, next) => {
+  const withReceipt = req.is('multipart/form-data');
+  const amount = withReceipt && typeof req.body?.amount === 'string' ? Number(req.body.amount) : undefined;
+  const parsed = paymentSchema.safeParse(withReceipt ? { ...req.body, amount } : req.body);
   if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
+  const academicYear = configuredAcademicYear();
+  if (withReceipt && !matchesReceiptScan(req.body?.receiptToken, req.file?.buffer, req.user._id, academicYear)) {
+    return res.status(422).json(invalidReceiptScan);
+  }
   let session;
   try {
+    const receiptImage = withReceipt ? await normalizeUploadImage(req.file.buffer) : undefined;
     await initializeAnnualFeeModels();
-    const academicYear = configuredAcademicYear();
     session = await mongoose.startSession();
     let result;
     await session.withTransaction(async () => {
@@ -160,6 +210,7 @@ router.post('/student/fees/payments', requireAuth, requireRole('student'), async
       const [payment] = await FeePayment.create([{
         student: req.user._id, obligation: obligation._id,
         amount: parsed.data.amount, receiptReference: parsed.data.receiptReference,
+        ...(receiptImage && { receiptImage, hasReceiptImage: true }),
         status: 'Pending Verification'
       }], { session });
       const administrators = await User.find({
