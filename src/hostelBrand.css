@@ -1,19 +1,19 @@
 .public-header .public-brand,.sidebar .brand{min-width:0;max-width:100%;gap:8px}
 .public-header .public-brand{flex:0 1 auto;white-space:normal}
-.public-brand .hostel-brand-logo,.brand .hostel-brand-logo{display:block;width:36px;height:36px;object-fit:contain;flex-shrink:0}
+.public-brand .hostel-brand-logo,.brand .hostel-brand-logo{display:block;width:52px;height:52px;object-fit:contain;flex-shrink:0}
 .hostel-brand-copy{display:flex;flex:0 1 auto;flex-direction:column;gap:2px;min-width:0;max-width:100%}
 .public-brand .hostel-brand-copy{width:auto;height:auto;border-radius:0;background:transparent;color:inherit;display:flex;place-items:initial}
 .public-brand .hostel-brand-title,.brand .hostel-brand-title{display:block;font:600 var(--text-brand)/1.3 var(--font-heading);white-space:normal;overflow-wrap:anywhere}
 .public-brand .hostel-brand-subtitle,.brand .hostel-brand-subtitle{display:block;color:var(--color-text-muted);font:400 var(--text-caption)/1.4 var(--font-body);white-space:normal;overflow-wrap:anywhere}
 .brand .mobile-close{flex-shrink:0}
 @media(max-width:1100px){
-  .public-brand .hostel-brand-logo,.brand .hostel-brand-logo{width:34px;height:34px}
+  .public-brand .hostel-brand-logo,.brand .hostel-brand-logo{width:44px;height:44px}
   .public-header .public-brand,.sidebar .brand{gap:7px}
   .public-header .public-brand,.sidebar .brand{--text-brand:0.9375rem}
   .sidebar .brand{padding-inline:0}
 }
 @media(max-width:760px){
-  .public-brand .hostel-brand-logo,.brand .hostel-brand-logo{width:32px;height:32px}
+  .public-brand .hostel-brand-logo,.brand .hostel-brand-logo{width:40px;height:40px}
   .public-header .public-brand,.sidebar .brand{gap:6px}
   .public-header .public-brand,.sidebar .brand{--text-brand:0.875rem}
   .public-header .public-brand{flex:1 1 0}
